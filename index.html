@@ -1,652 +1,1243 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>a cong zhizuo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#071b36">
+<title>圣诞雪境 · 雪夜奇境</title>
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body {
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    background: #0b1a33;
-    touch-action: none;
-    font-family: system-ui, sans-serif;
-  }
-  #game { position: fixed; inset: 0; }
-  canvas { display: block; width: 100%; height: 100%; }
-
-  #info {
-    position: fixed;
-    top: 12px;
-    left: 12px;
-    max-width: 72vw;
-    padding: 10px 12px;
-    background: rgba(0,0,0,0.45);
-    color: #fff;
-    border-radius: 12px;
-    font-size: 14px;
-    line-height: 1.5;
-    pointer-events: none;
-  }
-  #topBtns {
-    position: fixed;
-    top: 12px;
-    right: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .ui-btn {
-    padding: 10px 14px;
-    border: none;
-    border-radius: 14px;
-    background: rgba(255,255,255,0.16);
-    color: #fff;
-    font-size: 16px;
-  }
-  #joystick {
-    position: fixed;
-    left: 28px;
-    bottom: 36px;
-    width: 110px;
-    height: 110px;
-    border-radius: 50%;
-    background: rgba(255,255,255,0.14);
-    border: 2px solid rgba(255,255,255,0.25);
-    touch-action: none;
-  }
-  #stick {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 46px;
-    height: 46px;
-    margin-left: -23px;
-    margin-top: -23px;
-    border-radius: 50%;
-    background: rgba(255,255,255,0.55);
-  }
-  #actionBtns {
-    position: fixed;
-    right: 24px;
-    bottom: 36px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .round-btn {
-    width: 78px;
-    height: 78px;
-    border-radius: 50%;
-    border: none;
-    background: rgba(255,255,255,0.18);
-    color: #fff;
-    font-size: 18px;
-    line-height: 1.2;
-  }
-  #tip {
-    position: fixed;
-    left: 50%;
-    bottom: 120px;
-    transform: translateX(-50%);
-    padding: 8px 12px;
-    background: rgba(0,0,0,0.5);
-    color: #fff;
-    border-radius: 10px;
-    font-size: 14px;
-    display: none;
-  }
-  #error {
-    position: fixed;
-    inset: 0;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 30px;
-    color: #fff;
-    text-align: center;
-    background: #111;
-    z-index: 99;
-  }
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#06162b;font-family:system-ui,-apple-system,"PingFang SC","Segoe UI",sans-serif;color:#fff}
+#game{position:fixed;inset:0}
+#game canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+.top{position:absolute;top:calc(10px + env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.brand{background:#061a30b8;border:1px solid #ffffff30;border-radius:15px;padding:10px 13px;backdrop-filter:blur(8px);box-shadow:0 6px 24px #0003}
+.brand strong{display:block;font-size:15px;letter-spacing:1px}
+.brand small{color:#b8d9e8;font-size:10px}
+#weather{font-size:12px;color:#d7f3ff;text-align:right}
+#hint{position:absolute;top:84px;left:50%;transform:translateX(-50%);padding:7px 12px;border-radius:20px;background:#061a30a8;border:1px solid #ffffff25;font-size:11px;white-space:nowrap;color:#e8faff}
+#toast{position:absolute;top:128px;left:50%;transform:translateX(-50%);padding:9px 14px;border-radius:14px;background:#092747df;border:1px solid #b5eaff55;font-size:12px;opacity:0;transition:opacity .25s;white-space:nowrap;pointer-events:none}
+#panel{position:absolute;right:12px;top:84px;pointer-events:auto}
+#mapbtn{border:1px solid #ffffff55;background:#082744c9;color:white;border-radius:12px;padding:8px 11px;font-size:11px}
+#mapcard{display:none;margin-top:7px;width:186px;padding:10px;border-radius:12px;background:#082744ed;border:1px solid #ffffff44;font-size:11px;line-height:1.7}
+#mapcard b{color:#9ceaff}
+#bottom{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));left:14px;right:14px;display:flex;justify-content:space-between;align-items:end}
+#joy{width:124px;height:124px;border-radius:50%;background:#d9f4ff20;border:1px solid #d9f4ff70;pointer-events:auto;position:relative;touch-action:none;backdrop-filter:blur(5px)}
+#knob{width:48px;height:48px;border-radius:50%;background:#e9faffb8;border:2px solid white;position:absolute;left:38px;top:38px;box-shadow:0 3px 12px #0005}
+.actions{display:flex;gap:10px;pointer-events:auto;align-items:end}
+.action{width:62px;height:62px;border-radius:50%;border:1px solid #ffffff9c;background:#0b3154c9;color:white;font-size:23px;box-shadow:0 4px 14px #0005;touch-action:manipulation;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.action span{display:block;font-size:9px}
+#musicBtn{position:absolute;right:12px;top:126px;pointer-events:auto;border:1px solid #ffffff55;background:#082744c9;color:white;border-radius:12px;padding:8px 11px;font-size:11px}
+#footer{position:absolute;bottom:9px;left:50%;transform:translateX(-50%);font-size:9px;color:#d7efff9c;white-space:nowrap}
+@media(min-width:800px){#joy{opacity:.55}.action{opacity:.8}}
 </style>
 </head>
 <body>
 <div id="game"></div>
-
-<div id="info">
-  📱 左下摇杆移动 · 拖动画面转视角<br>
-  💻 WASD · 鼠标拖动 · 左键扔雪球<br>
-  <span id="count">捡礼物：0 · 圣诞老人：0</span>
+<div id="hud">
+  <div class="top">
+    <div class="brand"><strong>🎄 圣诞雪境</strong><small>雪夜奇境 · 自由探索 3D</small></div>
+    <div class="brand" id="weather">❄️ 大雪中<br>✨ 圣诞夜 19:00</div>
+  </div>
+  <div id="hint">摇杆移动 · 拖动画面转视角 · 跳跃 / 舞动 / 互动</div>
+  <div id="toast"></div>
+  <div id="panel"><button id="mapbtn">🧭 场景指南</button>
+    <div id="mapcard"><b>探索地点</b><br>🎄 中心圣诞树 · 彩灯装饰<br>🏠 温暖木屋 · 壁炉暖光<br>⛄ 雪人广场 · 合影打卡<br>🦌 麋鹿 · 雪地闲逛<br>🎅 圣诞老人 · 送礼物<br>🌲 松树林 · 雪后密林<br>🪨 雪石 · 树林点缀<br>💡 雪路灯 · 环绕小路<br>🎁 礼物 · 全岛收集</div>
+  </div>
+  <button id="musicBtn">🎵 音乐 关</button>
+  <div id="bottom">
+    <div id="joy"><div id="knob"></div></div>
+    <div class="actions">
+      <button class="action" id="danceBtn">💃<span>舞动</span></button>
+      <button class="action" id="jumpBtn">⬆️<span>跳跃</span></button>
+      <button class="action" id="giftBtn">🎁<span>互动</span></button>
+    </div>
+  </div>
+  <div id="footer">建议戴上耳机 · 横屏体验更开阔</div>
 </div>
 
-<div id="topBtns">
-  <button class="ui-btn" id="musicBtn">🎵 音乐：关</button>
-  <button class="ui-btn" id="dayBtn">🌙 夜晚</button>
-  <button class="ui-btn" id="giftBtn">🎁 礼物</button>
-</div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
 
-<div id="joystick"><div id="stick"></div></div>
+// ==================== 基础 ====================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a1f3c);
+scene.fog = new THREE.Fog(0x0a1f3c, 26, 120);
 
-<div id="actionBtns">
-  <button class="round-btn" id="snowBtn">❄️<br>扔雪球</button>
-  <button class="round-btn" id="interactBtn">🎁<br>互动</button>
-</div>
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 400);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.querySelector('#game').appendChild(renderer.domElement);
 
-<div id="tip"></div>
-<div id="error"></div>
+// ==================== 灯光 ====================
+scene.add(new THREE.HemisphereLight(0xb9ddff, 0x1f3a5f, 0.55));
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+const moon = new THREE.DirectionalLight(0xc8e4ff, 0.9);
+moon.position.set(-25, 40, 18);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+moon.shadow.camera.left = -32;
+moon.shadow.camera.right = 32;
+moon.shadow.camera.top = 32;
+moon.shadow.camera.bottom = -32;
+moon.shadow.camera.near = 1;
+moon.shadow.camera.far = 100;
+scene.add(moon);
 
-<script>
+const houseLight = new THREE.PointLight(0xffb36b, 12, 30, 1.5);
+houseLight.position.set(-12, 6, -9);
+scene.add(houseLight);
+
+const treeLight = new THREE.PointLight(0xffd36b, 11, 26, 1.5);
+treeLight.position.set(6, 7, 6);
+scene.add(treeLight);
+
+// ==================== 工具贴图 ====================
+function makeSoftDot() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.45, 'rgba(255,255,255,0.85)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+const softDot = makeSoftDot();
+
+// ==================== 星空 / 月亮 ====================
+const starMat = new THREE.PointsMaterial({
+  color: 0xffffff, size: 2.0, map: softDot, transparent: true, opacity: 0.85,
+  depthWrite: false, sizeAttenuation: false, fog: false
+});
 (function () {
-  const errorBox = document.getElementById('error');
-  function showError(msg) {
-    errorBox.style.display = 'flex';
-    errorBox.innerText = msg;
-  }
-
-  if (!window.THREE) {
-    showError('Three.js 加载失败，请检查网络后刷新。');
-    return;
-  }
-
-  let renderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'low-power' });
-  } catch (e) {
-    showError('你的浏览器不支持 WebGL：' + e.message);
-    return;
-  }
-
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b1a33);
-  scene.fog = new THREE.Fog(0x0b1a33, 25, 90);
-
-  const camera = new THREE.PerspectiveCamera(
-    65,
-    window.innerWidth / window.innerHeight,
-    0.1,
-    200
-  );
-  camera.position.set(0, 4, 12);
-
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-  document.getElementById('game').appendChild(renderer.domElement);
-
-  // 自己写简单视角，不再依赖 OrbitControls
-  let yaw = 0;
-  let pitch = -0.15;
-  let dragging = false;
-  let lastX = 0;
-  let lastY = 0;
-
-  function updateCamera() {
-    const target = player.position.clone();
-    target.y += 1.5;
-    const dist = 8;
-    camera.position.x = target.x + Math.sin(yaw) * Math.cos(pitch) * dist;
-    camera.position.y = target.y + Math.sin(-pitch) * dist + 2;
-    camera.position.z = target.z + Math.cos(yaw) * Math.cos(pitch) * dist;
-    camera.lookAt(target);
-  }
-
-  renderer.domElement.addEventListener('pointerdown', e => {
-    dragging = true;
-    lastX = e.clientX;
-    lastY = e.clientY;
-  });
-  window.addEventListener('pointerup', () => dragging = false);
-  window.addEventListener('pointermove', e => {
-    if (!dragging) return;
-    const dx = e.clientX - lastX;
-    const dy = e.clientY - lastY;
-    lastX = e.clientX;
-    lastY = e.clientY;
-    yaw -= dx * 0.005;
-    pitch -= dy * 0.005;
-    pitch = Math.max(-0.8, Math.min(0.6, pitch));
-  });
-
-  const ambient = new THREE.AmbientLight(0xffffff, 0.65);
-  scene.add(ambient);
-
-  const moon = new THREE.DirectionalLight(0xbfd8ff, 0.8);
-  moon.position.set(-20, 30, 15);
-  scene.add(moon);
-
-  // 雪地
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(120, 120),
-    new THREE.MeshLambertMaterial({ color: 0xeef5ff })
-  );
-  ground.rotation.x = -Math.PI / 2;
-  scene.add(ground);
-
-  const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b3f22 });
-  const leafMat = new THREE.MeshLambertMaterial({ color: 0x1f7a34 });
-
-  // 圣诞树
-  const tree = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 2.2, 8), trunkMat);
-  trunk.position.y = 1.1;
-  tree.add(trunk);
-
-  const layers = [
-    { r: 4.2, h: 3.2, y: 2.6 },
-    { r: 3.3, h: 2.8, y: 4.4 },
-    { r: 2.4, h: 2.4, y: 6.0 },
-    { r: 1.5, h: 2.0, y: 7.4 }
-  ];
-  layers.forEach(l => {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(l.r, l.h, 10), leafMat);
-    cone.position.y = l.y;
-    tree.add(cone);
-  });
-
-  const star = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.45),
-    new THREE.MeshBasicMaterial({ color: 0xffd76a })
-  );
-  star.position.y = 8.8;
-  tree.add(star);
-
-  const lightColors = [0xff4444, 0x44aaff, 0xffdd44, 0x44ff77];
-  const bulbGeo = new THREE.SphereGeometry(0.12, 6, 4);
-  for (let i = 0; i < 28; i++) {
-    const a = (i / 28) * Math.PI * 2;
-    const y = 2.4 + (i % 7) * 0.85;
-    const r = 3.8 - (y - 2.4) * 0.35;
-    const b = new THREE.Mesh(
-      bulbGeo,
-      new THREE.MeshBasicMaterial({ color: lightColors[i % lightColors.length] })
-    );
-    b.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
-    tree.add(b);
-  }
-  scene.add(tree);
-
-  // 礼物
-  const gifts = [];
-  const giftColors = [0xe74c3c, 0x3498db, 0xf1c40f, 0x2ecc71];
-  function makeGift(x, z) {
-    const g = new THREE.Group();
-    const box = new THREE.Mesh(
-      new THREE.BoxGeometry(0.8, 0.7, 0.8),
-      new THREE.MeshLambertMaterial({ color: giftColors[Math.floor(Math.random() * giftColors.length)] })
-    );
-    box.position.y = 0.35;
-    g.add(box);
-    const ribbon = new THREE.Mesh(
-      new THREE.BoxGeometry(0.9, 0.12, 0.9),
-      new THREE.MeshBasicMaterial({ color: 0xffffff })
-    );
-    ribbon.position.y = 0.72;
-    g.add(ribbon);
-    g.position.set(x, 0, z);
-    scene.add(g);
-    gifts.push(g);
-  }
-  for (let i = 0; i < 8; i++) {
+  const arr = [];
+  for (let i = 0; i < 260; i++) {
     const a = Math.random() * Math.PI * 2;
-    const d = 5 + Math.random() * 7;
-    makeGift(Math.cos(a) * d, Math.sin(a) * d);
+    const el = 0.12 + Math.random() * 1.35;
+    const R = 140;
+    arr.push(Math.cos(a) * Math.cos(el) * R, Math.sin(el) * R, Math.sin(a) * Math.cos(el) * R);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+  scene.add(new THREE.Points(geo, starMat));
+})();
+
+const moonMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(4, 20, 14),
+  new THREE.MeshBasicMaterial({ color: 0xfff4d6, transparent: true, fog: false })
+);
+moonMesh.position.set(-42, 48, -55);
+scene.add(moonMesh);
+const moonGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: softDot, color: 0xcfe4ff, transparent: true, opacity: 0.5, depthWrite: false, fog: false
+}));
+moonGlow.scale.set(34, 34, 1);
+moonGlow.position.copy(moonMesh.position);
+scene.add(moonGlow);
+
+// ==================== 雪地 ====================
+const groundMat = new THREE.MeshStandardMaterial({ color: 0xeaf6ff, roughness: 1 });
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// 雪堆
+function makeMound(x, z, r, h) {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 14, 10),
+    new THREE.MeshStandardMaterial({ color: 0xf7fbff, roughness: 1 })
+  );
+  m.scale.set(r, h, r);
+  m.position.set(x, h * 0.4, z);
+  m.receiveShadow = true;
+  scene.add(m);
+}
+for (let i = 0; i < 22; i++) {
+  const a = Math.random() * Math.PI * 2;
+  const d = 13 + Math.random() * 32;
+  makeMound(Math.cos(a) * d, Math.sin(a) * d, 2 + Math.random() * 3, 0.4 + Math.random() * 0.35);
+}
+
+// 碰撞
+const circles = [];
+const boxes = [];
+
+// ==================== 圣诞树（中心主体） ====================
+const bulbList = [];
+function makeTree() {
+  const g = new THREE.Group();
+
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.75, 1.0, 2.6, 12),
+    new THREE.MeshStandardMaterial({ color: 0x5b3a22, roughness: 0.9 })
+  );
+  trunk.position.y = 1.3;
+  trunk.castShadow = true;
+  g.add(trunk);
+
+  const tiers = [
+    { r: 5.6, h: 3.2, y: 3.1 },
+    { r: 4.5, h: 2.9, y: 5.0 },
+    { r: 3.5, h: 2.6, y: 6.8 },
+    { r: 2.5, h: 2.4, y: 8.5 },
+    { r: 1.4, h: 2.0, y: 9.9 }
+  ];
+  tiers.forEach((t, i) => {
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(t.r, t.h, 16),
+      new THREE.MeshStandardMaterial({ color: i % 2 ? 0x1b6b3d : 0x145c33, roughness: 0.85 })
+    );
+    cone.position.y = t.y;
+    cone.castShadow = true;
+    g.add(cone);
+    const snow = new THREE.Mesh(
+      new THREE.ConeGeometry(t.r * 0.45, t.h * 0.42, 16),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 })
+    );
+    snow.position.y = t.y + t.h * 0.32;
+    g.add(snow);
+  });
+
+  // 螺旋彩灯
+  const bulbColors = [0xff5b5b, 0xffd05c, 0x66d9ff, 0x9cf06b, 0xff9ae0];
+  const bulbGeo = new THREE.SphereGeometry(0.15, 8, 6);
+  for (let i = 0; i < 100; i++) {
+    const tt = i / 99;
+    const ang = tt * Math.PI * 2 * 4.5;
+    const by = 2.2 + tt * 7.6;
+    const br = 5.0 - tt * 3.6;
+    const b = new THREE.Mesh(bulbGeo, new THREE.MeshBasicMaterial({ color: bulbColors[i % bulbColors.length] }));
+    b.position.set(Math.cos(ang) * br, by, Math.sin(ang) * br);
+    b.userData.phase = Math.random() * Math.PI * 2;
+    g.add(b);
+    bulbList.push(b);
   }
 
-  // 小屋
-  const house = new THREE.Group();
-  const houseBody = new THREE.Mesh(
-    new THREE.BoxGeometry(5, 3.2, 4),
-    new THREE.MeshLambertMaterial({ color: 0x8a5a33 })
+  // 装饰球
+  const ornColors = [0xd63b3b, 0xf0c14b, 0x4aa3e0, 0xc86bd6, 0xe8eef7];
+  const ornGeo = new THREE.SphereGeometry(0.24, 10, 8);
+  for (let i = 0; i < 36; i++) {
+    const oy = 2.3 + Math.random() * 6.6;
+    const oa = Math.random() * Math.PI * 2;
+    const or = 4.5 - (oy - 2.3) * 0.42;
+    const om = new THREE.Mesh(
+      ornGeo,
+      new THREE.MeshStandardMaterial({ color: ornColors[i % ornColors.length], emissive: ornColors[i % ornColors.length], emissiveIntensity: 0.35 })
+    );
+    om.position.set(Math.cos(oa) * or, oy, Math.sin(oa) * or);
+    om.scale.setScalar(0.85 + Math.random() * 0.5);
+    g.add(om);
+  }
+
+  // 树顶星
+  const starMesh = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.7),
+    new THREE.MeshBasicMaterial({ color: 0xffd75e })
   );
-  houseBody.position.y = 1.6;
-  house.add(houseBody);
+  starMesh.position.y = 10.8;
+  g.add(starMesh);
+  g.userData.star = starMesh;
+
+  const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: softDot, color: 0xffe9a8, transparent: true, opacity: 0.8, depthWrite: false
+  }));
+  starGlow.scale.set(6.5, 6.5, 1);
+  starGlow.position.set(0, 10.8, 0);
+  g.add(starGlow);
+  g.userData.starGlow = starGlow;
+
+  g.position.set(0, 0, 0);
+  scene.add(g);
+  circles.push({ x: 0, z: 0, r: 1.2 });
+  return g;
+}
+const tree = makeTree();
+
+// ==================== 木屋 ====================
+const smokePuffs = [];
+function makeHouse() {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a33, roughness: 0.85 });
+  const woodDark = new THREE.MeshStandardMaterial({ color: 0x6b4326, roughness: 0.9 });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(7.2, 4, 5), wood);
+  body.position.y = 2;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+
+  for (let i = 0; i < 7; i++) {
+    const line = new THREE.Mesh(new THREE.BoxGeometry(7.3, 0.12, 5.1), woodDark);
+    line.position.y = 0.6 + i * 0.48;
+    g.add(line);
+  }
+
   const roof = new THREE.Mesh(
-    new THREE.ConeGeometry(4.2, 2.4, 4),
-    new THREE.MeshLambertMaterial({ color: 0x5a2d1c })
+    new THREE.ConeGeometry(5.5, 3, 4),
+    new THREE.MeshStandardMaterial({ color: 0x5a2d1c, roughness: 0.7 })
   );
   roof.rotation.y = Math.PI / 4;
-  roof.position.y = 4.2;
-  house.add(roof);
-  const winMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
-  const w1 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), winMat);
-  w1.position.set(-1.3, 1.8, 2.01);
-  house.add(w1);
-  const w2 = w1.clone();
-  w2.position.x = 1.3;
-  house.add(w2);
-  house.position.set(-14, 0, -10);
-  scene.add(house);
+  roof.position.y = 5.5;
+  roof.castShadow = true;
+  g.add(roof);
 
-  // 雪人
-  const snowman = new THREE.Group();
-  const white = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  const s1 = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), white);
-  s1.position.y = 0.9;
-  snowman.add(s1);
-  const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.65, 10, 8), white);
-  s2.position.y = 2.1;
-  snowman.add(s2);
-  const nose = new THREE.Mesh(
-    new THREE.ConeGeometry(0.12, 0.5, 6),
-    new THREE.MeshLambertMaterial({ color: 0xff7722 })
+  const snowRoof = new THREE.Mesh(
+    new THREE.ConeGeometry(3.5, 1.8, 4),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 })
   );
-  nose.rotation.x = Math.PI / 2;
-  nose.position.set(0, 2.15, 0.6);
-  snowman.add(nose);
-  snowman.position.set(7, 0, -6);
-  scene.add(snowman);
+  snowRoof.rotation.y = Math.PI / 4;
+  snowRoof.position.y = 6.1;
+  g.add(snowRoof);
 
-  // 麋鹿
-  const deer = new THREE.Group();
-  const deerMat = new THREE.MeshLambertMaterial({ color: 0x8b5a2b });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.8), deerMat);
-  body.position.y = 1.1;
-  deer.add(body);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.5), deerMat);
-  head.position.set(1.0, 1.7, 0);
-  deer.add(head);
-  deer.position.set(11, 0, 4);
-  scene.add(deer);
-
-  // 圣诞老人
-  const santa = new THREE.Group();
-  const red = new THREE.MeshLambertMaterial({ color: 0xc0392b });
-  const santaBody = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.9, 1.8, 8), red);
-  santaBody.position.y = 1.0;
-  santa.add(santaBody);
-  const santaHead = new THREE.Mesh(
-    new THREE.SphereGeometry(0.55, 10, 8),
-    new THREE.MeshLambertMaterial({ color: 0xffd9b3 })
+  const chimney = new THREE.Mesh(
+    new THREE.BoxGeometry(0.75, 1.9, 0.75),
+    new THREE.MeshStandardMaterial({ color: 0x6b4a3a, roughness: 0.8 })
   );
-  santaHead.position.y = 2.2;
-  santa.add(santaHead);
-  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.9, 8), red);
-  hat.position.y = 2.85;
-  santa.add(hat);
-  santa.position.set(-6, 0, 8);
-  scene.add(santa);
-
-  // 随机树木
-  const pineMat = new THREE.MeshLambertMaterial({ color: 0x245c2e });
-  for (let i = 0; i < 18; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const d = 18 + Math.random() * 25;
-    const p = new THREE.Group();
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 1.4, 6), trunkMat);
-    t.position.y = 0.7;
-    p.add(t);
-    const c = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.6, 7), pineMat);
-    c.position.y = 2.4;
-    p.add(c);
-    p.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
-    scene.add(p);
-  }
-
-  // 下雪
-  const snowCount = 350;
-  const snowGeo = new THREE.BufferGeometry();
-  const snowPos = new Float32Array(snowCount * 3);
-  const snowSpeed = new Float32Array(snowCount);
-  for (let i = 0; i < snowCount; i++) {
-    snowPos[i * 3] = (Math.random() - 0.5) * 80;
-    snowPos[i * 3 + 1] = Math.random() * 35;
-    snowPos[i * 3 + 2] = (Math.random() - 0.5) * 80;
-    snowSpeed[i] = 0.02 + Math.random() * 0.05;
-  }
-  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
-  const snow = new THREE.Points(
-    snowGeo,
-    new THREE.PointsMaterial({ color: 0xffffff, size: 0.18, transparent: true })
+  chimney.position.set(1.8, 5.2, -1.1);
+  chimney.castShadow = true;
+  g.add(chimney);
+  const chimSnow = new THREE.Mesh(
+    new THREE.BoxGeometry(0.92, 0.22, 0.92),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 })
   );
-  scene.add(snow);
+  chimSnow.position.set(1.8, 6.25, -1.1);
+  g.add(chimSnow);
 
-  // 玩家
-  const player = new THREE.Group();
-  const playerMesh = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.5, 1.0, 4, 8),
-    new THREE.MeshLambertMaterial({ color: 0x3498db })
+  const door = new THREE.Mesh(
+    new THREE.BoxGeometry(1.3, 2.4, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0x4a2c1a, roughness: 0.9 })
   );
-  playerMesh.position.y = 1.2;
-  player.add(playerMesh);
-  player.position.set(0, 0, 8);
-  scene.add(player);
+  door.position.set(0, 1.2, 2.56);
+  g.add(door);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), new THREE.MeshBasicMaterial({ color: 0xe8c06a }));
+  knob.position.set(0.42, 1.2, 2.66);
+  g.add(knob);
 
-  const keys = {};
-  window.addEventListener('keydown', e => keys[e.code] = true);
-  window.addEventListener('keyup', e => keys[e.code] = false);
-
-  // 摇杆
-  const joystick = document.getElementById('joystick');
-  const stick = document.getElementById('stick');
-  let joyId = null;
-  let joyX = 0;
-  let joyY = 0;
-
-  function resetJoy() {
-    joyId = null;
-    joyX = 0;
-    joyY = 0;
-    stick.style.left = '50%';
-    stick.style.top = '50%';
-  }
-
-  joystick.addEventListener('touchstart', e => {
-    e.preventDefault();
-    joyId = e.changedTouches[0].identifier;
-  }, { passive: false });
-
-  joystick.addEventListener('touchmove', e => {
-    e.preventDefault();
-    for (const t of e.changedTouches) {
-      if (t.identifier !== joyId) continue;
-      const rect = joystick.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      let dx = t.clientX - cx;
-      let dy = t.clientY - cy;
-      const max = rect.width / 2 - 10;
-      const len = Math.hypot(dx, dy);
-      if (len > max) {
-        dx = dx / len * max;
-        dy = dy / len * max;
-      }
-      joyX = dx / max;
-      joyY = dy / max;
-      stick.style.left = (rect.width / 2 + dx) + 'px';
-      stick.style.top = (rect.height / 2 + dy) + 'px';
-    }
-  }, { passive: false });
-
-  joystick.addEventListener('touchend', e => {
-    for (const t of e.changedTouches) {
-      if (t.identifier === joyId) resetJoy();
-    }
+  const winMat = new THREE.MeshBasicMaterial({ color: 0xffd58a });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x3a2314, roughness: 0.9 });
+  [-2.2, 2.2].forEach(wx => {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 0.12), frameMat);
+    frame.position.set(wx, 2.3, 2.55);
+    g.add(frame);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.14, 1.14, 0.16), winMat);
+    glass.position.set(wx, 2.3, 2.57);
+    g.add(glass);
+    const barV = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.14, 0.18), frameMat);
+    barV.position.set(wx, 2.3, 2.58);
+    g.add(barV);
+    const barH = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.08, 0.18), frameMat);
+    barH.position.set(wx, 2.3, 2.58);
+    g.add(barH);
   });
 
-  // 雪球
-  const snowballs = [];
-  function throwSnowball() {
-    const b = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 8, 6),
-      new THREE.MeshLambertMaterial({ color: 0xffffff })
+  const porchLight = new THREE.PointLight(0xffc070, 8, 15, 1.5);
+  porchLight.position.set(0, 2.8, 3.4);
+  g.add(porchLight);
+
+  g.position.set(-12, 0, -9);
+  scene.add(g);
+  boxes.push({ minX: -15.8, maxX: -8.2, minZ: -11.9, maxZ: -6.1 });
+  return g;
+}
+const house = makeHouse();
+
+for (let i = 0; i < 5; i++) {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(0.4, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0xd6dfea, transparent: true, opacity: 0.35, depthWrite: false })
+  );
+  m.userData.phase = i / 5;
+  scene.add(m);
+  smokePuffs.push(m);
+}
+
+// ==================== 松树 / 石头 ====================
+function makePine(x, z, s) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22 * s, 0.32 * s, 1.4 * s, 8),
+    new THREE.MeshStandardMaterial({ color: 0x5b3a22, roughness: 0.9 })
+  );
+  trunk.position.y = 0.7 * s;
+  trunk.castShadow = true;
+  g.add(trunk);
+  const layers = [
+    { r: 1.85, h: 2.2, y: 2.3 },
+    { r: 1.4, h: 1.9, y: 3.5 },
+    { r: 0.95, h: 1.6, y: 4.5 }
+  ];
+  layers.forEach((l, i) => {
+    const c = new THREE.Mesh(
+      new THREE.ConeGeometry(l.r * s, l.h * s, 10),
+      new THREE.MeshStandardMaterial({ color: i % 2 ? 0x1b6b3d : 0x145c33, roughness: 0.85 })
     );
-    const dir = new THREE.Vector3();
-    camera.getWorldDirection(dir);
-    b.position.copy(camera.position);
-    b.position.y -= 0.5;
-    b.userData.vel = dir.multiplyScalar(12);
-    b.userData.vel.y += 3;
-    scene.add(b);
-    snowballs.push(b);
+    c.position.y = l.y * s;
+    c.castShadow = true;
+    g.add(c);
+    const sn = new THREE.Mesh(
+      new THREE.ConeGeometry(l.r * 0.45 * s, l.h * 0.4 * s, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 })
+    );
+    sn.position.y = (l.y + l.h * 0.3) * s;
+    g.add(sn);
+  });
+  g.position.set(x, 0, z);
+  scene.add(g);
+  circles.push({ x, z, r: 1.2 * s });
+}
+
+function makeRock(x, z, s) {
+  const rock = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(0.9 * s, 0),
+    new THREE.MeshStandardMaterial({ color: 0x8b93a3, roughness: 0.9 })
+  );
+  rock.position.set(x, 0.55 * s, z);
+  rock.rotation.set(Math.random(), Math.random() * 3, Math.random());
+  rock.castShadow = true;
+  rock.receiveShadow = true;
+  scene.add(rock);
+  const cap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.72 * s, 10, 7),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 })
+  );
+  cap.position.set(x, 0.95 * s, z);
+  cap.scale.set(1, 0.35, 1);
+  scene.add(cap);
+  circles.push({ x, z, r: 0.95 * s });
+}
+
+let seed = 41;
+function rand() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+
+for (let i = 0; i < 26; i++) {
+  const a = rand() * Math.PI * 2;
+  const d = 15 + rand() * 32;
+  const x = Math.cos(a) * d, z = Math.sin(a) * d;
+  if (x > -19 && x < -5 && z > -15 && z < -3) continue;
+  if (Math.hypot(x, z) < 8) continue;
+  makePine(x, z, 0.85 + rand() * 0.55);
+}
+for (let i = 0; i < 12; i++) {
+  const a = rand() * Math.PI * 2;
+  const d = 13 + rand() * 34;
+  makeRock(Math.cos(a) * d, Math.sin(a) * d, 0.7 + rand() * 0.5);
+}
+
+// 雪路灯
+function makeLamp(x, z) {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.09, 0.12, 3, 8),
+    new THREE.MeshStandardMaterial({ color: 0x263b4b, roughness: 0.8 })
+  );
+  pole.position.y = 1.5;
+  g.add(pole);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffc875 }));
+  bulb.position.y = 3.1;
+  g.add(bulb);
+  const light = new THREE.PointLight(0xffc875, 5, 10, 1.5);
+  light.position.y = 3;
+  g.add(light);
+  g.position.set(x, 0, z);
+  scene.add(g);
+}
+for (let i = 0; i < 16; i++) {
+  const a = i / 16 * Math.PI * 2;
+  const r = 10 + (i % 2) * 2.5;
+  makeLamp(Math.cos(a) * r, Math.sin(a) * r);
+}
+
+// ==================== 雪人 ====================
+function lamRed() { return new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.8 }); }
+
+function makeSnowman(x, z, face) {
+  const g = new THREE.Group();
+  const white = new THREE.MeshStandardMaterial({ color: 0xf7fbff, roughness: 1 });
+  const s1 = new THREE.Mesh(new THREE.SphereGeometry(1.15, 16, 12), white);
+  s1.position.y = 1.15; s1.castShadow = true; g.add(s1);
+  const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.82, 14, 10), white);
+  s2.position.y = 2.5; s2.castShadow = true; g.add(s2);
+  const s3 = new THREE.Mesh(new THREE.SphereGeometry(0.58, 14, 10), white);
+  s3.position.y = 3.55; s3.castShadow = true; g.add(s3);
+
+  const black = new THREE.MeshBasicMaterial({ color: 0x171b22 });
+  [-0.2, 0.2].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), black);
+    eye.position.set(ex, 3.68, 0.5); g.add(eye);
+  });
+  const carrot = new THREE.Mesh(
+    new THREE.ConeGeometry(0.1, 0.55, 8),
+    new THREE.MeshStandardMaterial({ color: 0xf07a1e, roughness: 0.8 })
+  );
+  carrot.rotation.x = Math.PI / 2;
+  carrot.position.set(0, 3.55, 0.84); g.add(carrot);
+  for (let m = -2; m <= 2; m++) {
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), black);
+    dot.position.set(m * 0.11, 3.32, 0.5); g.add(dot);
   }
-
-  document.getElementById('snowBtn').addEventListener('click', throwSnowball);
-  renderer.domElement.addEventListener('click', e => {
-    if (e.pointerType === 'mouse') throwSnowball();
-  });
-
-  // 互动
-  let giftCount = 0;
-  let santaCount = 0;
-  const tip = document.getElementById('tip');
-  function showTip(text) {
-    tip.innerText = text;
-    tip.style.display = 'block';
-    clearTimeout(showTip.timer);
-    showTip.timer = setTimeout(() => tip.style.display = 'none', 1800);
+  for (let bt = 0; bt < 3; bt++) {
+    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), black);
+    btn.position.set(0, 2.3 + bt * 0.28, 0.76); g.add(btn);
   }
+  const scarf = new THREE.Mesh(
+    new THREE.TorusGeometry(0.5, 0.13, 8, 18),
+    new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.8 })
+  );
+  scarf.rotation.x = Math.PI / 2;
+  scarf.position.y = 3.05; g.add(scarf);
+  const tail = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2, 0.65, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.8 })
+  );
+  tail.position.set(0.32, 2.7, 0.42);
+  tail.rotation.z = 0.18; g.add(tail);
 
-  document.getElementById('interactBtn').addEventListener('click', () => {
-    if (player.position.distanceTo(santa.position) < 5) {
-      santaCount++;
-      document.getElementById('count').innerText = `捡礼物：${giftCount} · 圣诞老人：${santaCount}`;
-      showTip('圣诞老人：圣诞快乐！🎁');
-      return;
-    }
-    for (let i = gifts.length - 1; i >= 0; i--) {
-      const g = gifts[i];
-      if (player.position.distanceTo(g.position) < 2.2) {
-        scene.remove(g);
-        gifts.splice(i, 1);
-        giftCount++;
-        document.getElementById('count').innerText = `捡礼物：${giftCount} · 圣诞老人：${santaCount}`;
-        showTip('捡到礼物啦！');
-        return;
-      }
-    }
-    showTip('走近礼物或圣诞老人再互动');
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.54, 0.08, 16), black);
+  brim.position.y = 4.1; g.add(brim);
+  const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.38, 0.55, 16), black);
+  hatTop.position.y = 4.4; g.add(hatTop);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.39, 0.12, 16), lamRed());
+  band.position.y = 4.18; g.add(band);
+
+  const stickMat = new THREE.MeshStandardMaterial({ color: 0x5b3a22, roughness: 0.9 });
+  [-1, 1].forEach(side => {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 1.5, 6), stickMat);
+    arm.position.set(side * 1.15, 2.95, 0);
+    arm.rotation.z = side * 1.05; g.add(arm);
   });
 
-  document.getElementById('giftBtn').addEventListener('click', () => {
-    for (let i = 0; i < 5; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const d = 4 + Math.random() * 8;
-      makeGift(Math.cos(a) * d, Math.sin(a) * d);
-    }
+  g.position.set(x, 0, z);
+  g.rotation.y = face;
+  scene.add(g);
+  circles.push({ x, z, r: 1.25 });
+  return g;
+}
+
+const snowman1 = makeSnowman(-6, 6, Math.atan2(6, 6));
+const snowman2 = makeSnowman(7, -7, Math.atan2(-7, -7));
+
+// ==================== 麋鹿 ====================
+function makeReindeer(x, z) {
+  const g = new THREE.Group();
+  const brown = new THREE.MeshStandardMaterial({ color: 0x7a4a2a, roughness: 0.9 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x3a2616, roughness: 0.9 });
+  const light = new THREE.MeshStandardMaterial({ color: 0xd9b38c, roughness: 0.9 });
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.6, 14, 10), brown);
+  body.scale.set(1.0, 0.85, 1.6);
+  body.position.y = 1.05; body.castShadow = true; g.add(body);
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.28, 0.6, 8), brown);
+  neck.position.set(0, 1.48, 0.52);
+  neck.rotation.x = -0.55; g.add(neck);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), brown);
+  head.position.set(0, 1.86, 0.84); head.castShadow = true; g.add(head);
+
+  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), light);
+  snout.scale.set(0.9, 0.8, 1.25);
+  snout.position.set(0, 1.76, 1.1); g.add(snout);
+
+  const rnose = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff3b3b }));
+  rnose.position.set(0, 1.79, 1.3); g.add(rnose);
+
+  [-0.16, 0.16].forEach(ex => {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+    e.position.set(ex, 1.93, 0.99); g.add(e);
   });
 
-  let night = true;
-  document.getElementById('dayBtn').addEventListener('click', () => {
-    night = !night;
-    if (night) {
-      scene.background.set(0x0b1a33);
-      scene.fog.color.set(0x0b1a33);
-      ambient.intensity = 0.55;
-      moon.intensity = 0.9;
-      document.getElementById('dayBtn').innerText = '☀️ 白天';
-    } else {
-      scene.background.set(0xbfe3ff);
-      scene.fog.color.set(0xbfe3ff);
-      ambient.intensity = 0.9;
-      moon.intensity = 0.3;
-      document.getElementById('dayBtn').innerText = '🌙 夜晚';
-    }
+  [-1, 1].forEach(side => {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 6), brown);
+    ear.position.set(side * 0.22, 2.04, 0.76);
+    ear.rotation.z = side * -0.6; g.add(ear);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.7, 6), dark);
+    stem.position.set(side * 0.22, 2.28, 0.76);
+    stem.rotation.z = side * -0.3; g.add(stem);
+    const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.4, 6), dark);
+    b1.position.set(side * 0.36, 2.5, 0.76);
+    b1.rotation.z = side * -0.85; g.add(b1);
+    const b2 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.026, 0.34, 6), dark);
+    b2.position.set(side * 0.1, 2.62, 0.76);
+    b2.rotation.z = side * 0.5; g.add(b2);
   });
 
-  // 音乐
-  let musicOn = false;
-  let audioCtx = null;
-  document.getElementById('musicBtn').addEventListener('click', () => {
-    musicOn = !musicOn;
-    document.getElementById('musicBtn').innerText = musicOn ? '🎵 音乐：开' : '🎵 音乐：关';
-    if (musicOn && !audioCtx) {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    }
+  [[-0.3, 0.55], [0.3, 0.55], [-0.3, -0.55], [0.3, -0.55]].forEach(p => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.85, 8), brown);
+    leg.position.set(p[0], 0.42, p[1]); g.add(leg);
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.14, 8), dark);
+    hoof.position.set(p[0], 0.07, p[1]); g.add(hoof);
   });
 
-  function playNote(freq) {
-    if (!musicOn || !audioCtx) return;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.4);
-  }
+  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshStandardMaterial({ color: 0xf0e6d6 }));
+  tail.position.set(0, 1.15, -0.95); g.add(tail);
 
-  const melody = [392, 523, 523, 587, 523, 494, 440, 440];
-  let melodyTime = 0;
+  g.position.set(x, 0, z);
+  g.rotation.y = Math.atan2(-x, -z);
+  scene.add(g);
+  circles.push({ x, z, r: 1.15 });
+  return g;
+}
+const reindeer = makeReindeer(13, -4);
 
-  const clock = new THREE.Clock();
+// ==================== 圣诞老人 ====================
+const santa = new THREE.Group();
+let santaArmR = null;
+(function () {
+  const red = new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.85 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xffd6b0, roughness: 0.9 });
+  const black = new THREE.MeshStandardMaterial({ color: 0x1c1c1c, roughness: 0.9 });
 
-  function animate() {
-    requestAnimationFrame(animate);
-    const dt = Math.min(clock.getDelta(), 0.05);
-
-    let mx = joyX;
-    let mz = joyY;
-    if (keys['KeyW']) mz = -1;
-    if (keys['KeyS']) mz = 1;
-    if (keys['KeyA']) mx = -1;
-    if (keys['KeyD']) mx = 1;
-
-    const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
-    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0));
-
-    const move = new THREE.Vector3();
-    move.add(forward.clone().multiplyScalar(-mz));
-    move.add(right.clone().multiplyScalar(mx));
-    if (move.length() > 0) move.normalize().multiplyScalar(6 * dt);
-    player.position.add(move);
-    player.position.x = Math.max(-45, Math.min(45, player.position.x));
-    player.position.z = Math.max(-45, Math.min(45, player.position.z));
-
-    updateCamera();
-
-    star.rotation.y += dt * 1.5;
-
-    // 雪
-    const pos = snow.geometry.attributes.position;
-    for (let i = 0; i < snowCount; i++) {
-      pos.array[i * 3 + 1] -= snowSpeed[i];
-      pos.array[i * 3] += Math.sin(Date.now() * 0.001 + i) * 0.002;
-      if (pos.array[i * 3 + 1] < 0) {
-        pos.array[i * 3 + 1] = 30;
-        pos.array[i * 3] = (Math.random() - 0.5) * 80;
-        pos.array[i * 3 + 2] = (Math.random() - 0.5) * 80;
-      }
-    }
-    pos.needsUpdate = true;
-
-    // 雪球
-    for (let i = snowballs.length - 1; i >= 0; i--) {
-      const b = snowballs[i];
-      b.userData.vel.y -= 9.8 * dt;
-      b.position.add(b.userData.vel.clone().multiplyScalar(dt));
-      if (b.position.y < 0.2) {
-        scene.remove(b);
-        snowballs.splice(i, 1);
-      }
-    }
-
-    if (musicOn && audioCtx) {
-      melodyTime += dt;
-      if (melodyTime > 3.2) melodyTime = 0;
-      const idx = Math.floor(melodyTime / 0.4);
-      if (idx < melody.length && Math.abs(melodyTime - idx * 0.4) < dt * 0.5) {
-        playNote(melody[idx]);
-      }
-    }
-
-    renderer.render(scene, camera);
-  }
-
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
+  [-0.24, 0.24].forEach(lx => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.5, 8), black);
+    leg.position.set(lx, 0.32, 0); santa.add(leg);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.44), black);
+    boot.position.set(lx, 0.09, 0.06); santa.add(boot);
   });
 
-  updateCamera();
-  animate();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.72, 1.15, 16), red);
+  body.position.y = 1.15; body.castShadow = true; santa.add(body);
+
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.71, 0.73, 0.16, 16), black);
+  belt.position.y = 0.92; santa.add(belt);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 0.06), new THREE.MeshBasicMaterial({ color: 0xe8c06a }));
+  buckle.position.set(0, 0.92, 0.71); santa.add(buckle);
+
+  const trim = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.76, 0.14, 16), white);
+  trim.position.y = 0.6; santa.add(trim);
+
+  const armL = new THREE.Group();
+  armL.position.set(-0.56, 1.55, 0);
+  armL.rotation.z = -0.4;
+  const armLM = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.62, 8), red);
+  armLM.position.y = -0.31; armL.add(armLM);
+  const cuffL = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 8), white);
+  cuffL.position.y = -0.6; armL.add(cuffL);
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), skin);
+  handL.position.y = -0.7; armL.add(handL);
+  santa.add(armL);
+
+  santaArmR = new THREE.Group();
+  santaArmR.position.set(0.56, 1.55, 0);
+  santaArmR.rotation.z = 0.6;
+  const armRM = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.62, 8), red);
+  armRM.position.y = -0.31; santaArmR.add(armRM);
+  const cuffR = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 8), white);
+  cuffR.position.y = -0.6; santaArmR.add(cuffR);
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), skin);
+  handR.position.y = -0.7; santaArmR.add(handR);
+  santa.add(santaArmR);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 12), skin);
+  head.position.y = 2.15; head.castShadow = true; santa.add(head);
+
+  [-0.13, 0.13].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+    eye.position.set(ex, 2.23, 0.35); santa.add(eye);
+  });
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), new THREE.MeshStandardMaterial({ color: 0xf0a58c }));
+  nose.position.set(0, 2.13, 0.39); santa.add(nose);
+
+  const beard = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), white);
+  beard.position.set(0, 1.92, 0.2);
+  beard.scale.set(1.05, 1.2, 0.85); santa.add(beard);
+
+  [-0.1, 0.1].forEach(mx => {
+    const mus = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), white);
+    mus.position.set(mx, 2.06, 0.36);
+    mus.scale.set(1.2, 0.55, 0.6); santa.add(mus);
+  });
+
+  const brim = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.09, 8, 18), white);
+  brim.rotation.x = Math.PI / 2;
+  brim.position.y = 2.44; santa.add(brim);
+
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.95, 14), red);
+  hat.position.set(0.08, 2.82, 0);
+  hat.rotation.z = -0.2; santa.add(hat);
+
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), white);
+  pom.position.set(0.26, 3.28, 0); santa.add(pom);
+
+  santa.position.set(-7, 0, 10);
+  santa.rotation.y = Math.atan2(7, 4);
+  scene.add(santa);
+  circles.push({ x: -7, z: 10, r: 0.8 });
 })();
+
+// ==================== 礼物 ====================
+const gifts = [];
+function makeGift(x, z, color, scale) {
+  const g = new THREE.Group();
+  const s = scale || 1;
+  const box = new THREE.Mesh(
+    new THREE.BoxGeometry(0.9 * s, 0.8 * s, 0.9 * s),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.7 })
+  );
+  box.position.y = 0.4 * s;
+  box.castShadow = true; g.add(box);
+
+  const ribbonMat = new THREE.MeshBasicMaterial({ color: 0xffe08a });
+  const rib1 = new THREE.Mesh(new THREE.BoxGeometry(0.96 * s, 0.14 * s, 0.96 * s), ribbonMat);
+  rib1.position.y = 0.82 * s; g.add(rib1);
+  const rib2 = new THREE.Mesh(new THREE.BoxGeometry(0.14 * s, 0.82 * s, 0.96 * s), ribbonMat);
+  rib2.position.y = 0.4 * s; g.add(rib2);
+
+  const bow1 = new THREE.Mesh(new THREE.SphereGeometry(0.13 * s, 8, 6), ribbonMat);
+  bow1.position.set(-0.13 * s, 0.9 * s, 0);
+  bow1.scale.set(1.4, 0.7, 0.9); g.add(bow1);
+  const bow2 = bow1.clone();
+  bow2.position.x = 0.13 * s; g.add(bow2);
+
+  g.position.set(x, 0, z);
+  g.userData.phase = Math.random() * Math.PI * 2;
+  scene.add(g);
+  gifts.push(g);
+  return g;
+}
+
+const giftColors = [0xd94141, 0x2f7fd1, 0xf2b93b, 0x2eaa6a, 0x8a4fd1, 0xe86a2c];
+for (let i = 0; i < 16; i++) {
+  const a = rand() * Math.PI * 2;
+  const d = 5 + rand() * 26;
+  const x = Math.cos(a) * d, z = Math.sin(a) * d;
+  if (x > -19 && x < -5 && z > -15 && z < -3) continue;
+  makeGift(x, z, giftColors[i % giftColors.length], 0.9 + rand() * 0.4);
+}
+
+// ==================== 粒子（拾取 / 命中） ====================
+const bursts = [];
+const burstGeo = new THREE.SphereGeometry(0.085, 6, 5);
+function burst(pos, color, n) {
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(burstGeo, new THREE.MeshBasicMaterial({ color }));
+    m.position.copy(pos);
+    const a = Math.random() * Math.PI * 2;
+    const up = 0.8 + Math.random() * 2.4;
+    const sp = 0.8 + Math.random() * 2.6;
+    m.userData.v = new THREE.Vector3(Math.cos(a) * sp, up, Math.sin(a) * sp);
+    m.userData.life = 0.6 + Math.random() * 0.4;
+    scene.add(m);
+    bursts.push(m);
+  }
+}
+
+// ==================== 人物模型（重做：有完整头、五官、四肢） ====================
+const player = new THREE.Group();
+let legL, legR, armL, armR;
+
+(function buildPlayer() {
+  const skin = new THREE.MeshStandardMaterial({ color: 0xffd6b0, roughness: 0.9 });
+  const coat = new THREE.MeshStandardMaterial({ color: 0xd6402f, roughness: 0.85 });
+  const pants = new THREE.MeshStandardMaterial({ color: 0x2c3e55, roughness: 0.9 });
+  const bootM = new THREE.MeshStandardMaterial({ color: 0x3a2a1f, roughness: 0.8 });
+  const cream = new THREE.MeshStandardMaterial({ color: 0xf5ead2, roughness: 0.9 });
+
+  // 腿
+  legL = new THREE.Group();
+  legL.position.set(0.18, 0.66, 0);
+  const legLM = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.6, 8), pants);
+  legLM.position.y = -0.3; legL.add(legLM);
+  const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.18, 0.42), bootM);
+  bootL.position.set(0, -0.6, 0.06); legL.add(bootL);
+  player.add(legL);
+
+  legR = legL.clone();
+  legR.position.x = -0.18;
+  player.add(legR);
+
+  // 身体
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.44, 0.85, 14), coat);
+  body.position.y = 1.08;
+  body.castShadow = true;
+  player.add(body);
+
+  for (let i = 0; i < 3; i++) {
+    const btn = new THREE.Mesh(
+      new THREE.SphereGeometry(0.05, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xffe08a, roughness: 0.5 })
+    );
+    btn.position.set(0, 0.9 + i * 0.22, 0.38 - i * 0.03);
+    player.add(btn);
+  }
+
+  // 围巾
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.1, 8, 18), cream);
+  scarf.rotation.x = Math.PI / 2;
+  scarf.position.y = 1.55;
+  player.add(scarf);
+  const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.55, 0.1), cream);
+  scarfTail.position.set(-0.28, 1.32, 0.22);
+  scarfTail.rotation.z = 0.15;
+  player.add(scarfTail);
+
+  // 头部（完整）
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 14), skin);
+  head.position.y = 1.92;
+  head.castShadow = true;
+  player.add(head);
+
+  // 眼睛
+  [-0.11, 0.11].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshBasicMaterial({ color: 0x1c1c1c }));
+    eye.position.set(ex, 1.97, 0.29);
+    player.add(eye);
+  });
+  // 腮红
+  [-0.2, 0.2].forEach(ex => {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xf2a1a1 }));
+    cheek.position.set(ex, 1.86, 0.27);
+    cheek.scale.set(1, 0.7, 0.6);
+    player.add(cheek);
+  });
+  // 鼻子
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshStandardMaterial({ color: 0xe8a98a, roughness: 0.9 }));
+  nose.position.set(0, 1.88, 0.33);
+  player.add(nose);
+  // 嘴巴
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0x9c3b3b }));
+  mouth.position.set(0, 1.78, 0.3);
+  mouth.scale.set(1.2, 0.5, 0.6);
+  player.add(mouth);
+
+  // 毛线帽 + 绒球
+  const beanie = new THREE.Mesh(
+    new THREE.SphereGeometry(0.36, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    cream
+  );
+  beanie.position.y = 1.99;
+  player.add(beanie);
+  const brim = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.07, 8, 18), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }));
+  brim.rotation.x = Math.PI / 2;
+  brim.position.y = 1.97;
+  player.add(brim);
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }));
+  pom.position.y = 2.3;
+  player.add(pom);
+
+  // 手臂
+  function makeArm(side) {
+    const g = new THREE.Group();
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.6, 8), coat);
+    arm.position.y = -0.3; g.add(arm);
+    const mitten = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), cream);
+    mitten.position.y = -0.62; g.add(mitten);
+    g.position.set(side * 0.44, 1.4, 0);
+    g.rotation.z = side * 0.18;
+    return g;
+  }
+  armL = makeArm(-1);
+  armR = makeArm(1);
+  player.add(armL);
+  player.add(armR);
+
+  player.position.set(0, 0, 15);
+  scene.add(player);
+})();
+
+// ==================== 飘雪 ====================
+const snowCount = 900;
+const snowGeo = new THREE.BufferGeometry();
+const snowPos = new Float32Array(snowCount * 3);
+const snowVy = new Float32Array(snowCount);
+const snowPhase = new Float32Array(snowCount);
+for (let i = 0; i < snowCount; i++) {
+  snowPos[i * 3] = (Math.random() - 0.5) * 90;
+  snowPos[i * 3 + 1] = Math.random() * 40;
+  snowPos[i * 3 + 2] = (Math.random() - 0.5) * 90;
+  snowVy[i] = 1.4 + Math.random() * 1.6;
+  snowPhase[i] = Math.random() * Math.PI * 2;
+}
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({
+  color: 0xffffff, size: 0.38, map: softDot, transparent: true, opacity: 0.9,
+  depthWrite: false, sizeAttenuation: true
+}));
+snow.frustumCulled = false;
+scene.add(snow);
+
+// ==================== 输入 ====================
+const joy = document.querySelector('#joy');
+const knob = document.querySelector('#knob');
+let joyId = null;
+let moveX = 0, moveY = 0;
+
+joy.addEventListener('pointerdown', e => {
+  joyId = e.pointerId;
+  joy.setPointerCapture(joyId);
+  joyMove(e);
+});
+joy.addEventListener('pointermove', e => { if (e.pointerId === joyId) joyMove(e); });
+function joyMove(e) {
+  const r = joy.getBoundingClientRect();
+  const dx = e.clientX - (r.left + r.width / 2);
+  const dy = e.clientY - (r.top + r.height / 2);
+  const d = Math.min(42, Math.hypot(dx, dy));
+  const a = Math.atan2(dy, dx);
+  moveX = Math.cos(a) * d / 42;
+  moveY = Math.sin(a) * d / 42;
+  knob.style.transform = `translate(${moveX * 42}px, ${moveY * 42}px)`;
+}
+function joyEnd() {
+  joyId = null; moveX = moveY = 0;
+  knob.style.transform = '';
+}
+joy.addEventListener('pointerup', joyEnd);
+joy.addEventListener('pointercancel', joyEnd);
+
+let camYaw = 0;
+let dragging = false, lastX = 0;
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') { dragging = true; lastX = e.clientX; }
+});
+window.addEventListener('pointerup', () => dragging = false);
+window.addEventListener('pointermove', e => {
+  if (dragging) {
+    camYaw -= (e.clientX - lastX) * 0.0055;
+    lastX = e.clientX;
+  }
+});
+
+// 键盘
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.code] = true; });
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+// ==================== 互动 ====================
+const toast = document.querySelector('#toast');
+function say(msg) {
+  toast.textContent = msg;
+  toast.style.opacity = 1;
+  clearTimeout(say.timer);
+  say.timer = setTimeout(() => toast.style.opacity = 0, 2200);
+}
+
+let giftCnt = 0, santaCnt = 0;
+const giftCntEl = document.createElement('div');
+giftCntEl.style.cssText = 'margin-top:4px;font-size:12px;color:#ffe9bf';
+giftCntEl.textContent = '🎁 礼物 0 · 🎅 圣诞老人 0';
+document.querySelector('.brand').appendChild(giftCntEl);
+function updateStats() { giftCntEl.textContent = `🎁 礼物 ${giftCnt} · 🎅 圣诞老人 ${santaCnt}`; }
+
+function pickGift(i) {
+  const g = gifts[i];
+  burst(new THREE.Vector3(g.position.x, 0.8, g.position.z), 0xffd166, 10);
+  scene.remove(g);
+  gifts.splice(i, 1);
+  giftCnt++;
+  updateStats();
+  say('🎁 捡到圣诞礼物！');
+}
+
+function interact() {
+  if (Math.hypot(player.position.x - santa.position.x, player.position.z - santa.position.z) < 4.6) {
+    santaCnt++;
+    updateStats();
+    const ang = Math.random() * Math.PI * 2;
+    makeGift(santa.position.x + Math.cos(ang) * 2, santa.position.z + Math.sin(ang) * 2,
+      giftColors[Math.floor(Math.random() * giftColors.length)], 1);
+    burst(new THREE.Vector3(santa.position.x, 2, santa.position.z), 0xffd166, 10);
+    say('🎅 圣诞老人送你一份礼物！');
+    return;
+  }
+  for (let i = gifts.length - 1; i >= 0; i--) {
+    if (Math.hypot(gifts[i].position.x - player.position.x, gifts[i].position.z - player.position.z) < 2.4) {
+      pickGift(i); return;
+    }
+  }
+  say('靠近圣诞老人或礼物再互动');
+}
+
+document.querySelector('#giftBtn').onclick = interact;
+document.querySelector('#mapbtn').onclick = () => {
+  const m = document.querySelector('#mapcard');
+  m.style.display = m.style.display === 'block' ? 'none' : 'block';
+};
+
+// ==================== 跳跃 / 舞动 ====================
+let velY = 0;
+let onGround = true;
+let danceTime = 0;
+const GRAVITY = 19;
+
+function jump() {
+  if (onGround) {
+    velY = 8.5;
+    onGround = false;
+  }
+}
+function dance() {
+  if (danceTime <= 0) {
+    danceTime = 2.2;
+    say('💃 跳一支圣诞舞！');
+  }
+}
+document.querySelector('#jumpBtn').onclick = jump;
+document.querySelector('#danceBtn').onclick = dance;
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') jump();
+  if (e.code === 'KeyE') interact();
+});
+
+// ==================== 圣诞歌 ====================
+let audioCtx = null, musicOn = false, musicTimer = null;
+const NOTE = {
+  C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23,
+  G4: 392.00, A4: 440.00, B4: 493.88
+};
+const MELODY = [
+  ['E4', 1], ['E4', 1], ['E4', 2],
+  ['E4', 1], ['E4', 1], ['E4', 2],
+  ['E4', 1], ['G4', 1], ['C4', 1], ['D4', 1], ['E4', 3],
+  ['F4', 1], ['F4', 1], ['F4', 1], ['F4', 1], ['F4', 1], ['E4', 1], ['E4', 1], ['E4', 1],
+  ['E4', 1], ['D4', 1], ['D4', 1], ['E4', 1], ['D4', 2], ['G4', 2],
+  ['E4', 1], ['E4', 1], ['E4', 2],
+  ['E4', 1], ['E4', 1], ['E4', 2],
+  ['E4', 1], ['G4', 1], ['C4', 1], ['D4', 1], ['E4', 3],
+  ['F4', 1], ['F4', 1], ['F4', 1], ['F4', 1], ['F4', 1], ['E4', 1], ['E4', 1], ['E4', 1],
+  ['G4', 1], ['G4', 1], ['F4', 1], ['D4', 1], ['C4', 3]
+];
+const BEAT = 0.42;
+
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function playNote(freq, startAt, dur) {
+  if (!freq) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(freq, startAt);
+  gain.gain.setValueAtTime(0.0001, startAt);
+  gain.gain.exponentialRampToValueAtTime(0.42, startAt + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startAt + dur * 0.92);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(startAt); osc.stop(startAt + dur + 0.06);
+}
+function scheduleLoop(startAt) {
+  if (!musicOn) return;
+  let cursor = startAt;
+  for (let i = 0; i < MELODY.length; i++) {
+    const nm = MELODY[i][0];
+    const dur = MELODY[i][1] * BEAT;
+    if (nm !== 'REST') playNote(NOTE[nm], cursor, Math.max(dur * 1.02, 0.18));
+    cursor += dur;
+  }
+  musicTimer = setTimeout(() => scheduleLoop(audioCtx.currentTime + 0.05), Math.max((cursor - startAt - 0.1) * 1000, 500));
+}
+const musicBtn = document.querySelector('#musicBtn');
+musicBtn.onclick = () => {
+  ensureAudio();
+  musicOn = !musicOn;
+  musicBtn.textContent = musicOn ? '🎵 音乐 开' : '🎵 音乐 关';
+  if (musicOn) scheduleLoop(audioCtx.currentTime + 0.1);
+  else clearTimeout(musicTimer);
+};
+
+// ==================== 碰撞 ====================
+function resolveCollisions(pos) {
+  const R = 0.55;
+  let i;
+  for (i = 0; i < circles.length; i++) {
+    const c = circles[i];
+    const dx = pos.x - c.x, dz = pos.z - c.z;
+    const min = c.r + R;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < min * min) {
+      const d = Math.sqrt(d2) || 0.0001;
+      pos.x = c.x + dx / d * min;
+      pos.z = c.z + dz / d * min;
+    }
+  }
+  for (i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
+    const cx = Math.max(b.minX, Math.min(pos.x, b.maxX));
+    const cz = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
+    const bx = pos.x - cx, bz = pos.z - cz;
+    const bd2 = bx * bx + bz * bz;
+    if (bd2 < R * R) {
+      if (bd2 > 0.00001) {
+        const bd = Math.sqrt(bd2);
+        pos.x = cx + bx / bd * R;
+        pos.z = cz + bz / bd * R;
+      } else {
+        const left = pos.x - b.minX, right = b.maxX - pos.x;
+        const near = pos.z - b.minZ, far = b.maxZ - pos.z;
+        const m = Math.min(left, right, near, far);
+        if (m === left) pos.x = b.minX - R;
+        else if (m === right) pos.x = b.maxX + R;
+        else if (m === near) pos.z = b.minZ - R;
+        else pos.z = b.maxZ + R;
+      }
+    }
+  }
+  pos.x = Math.max(-55, Math.min(55, pos.x));
+  pos.z = Math.max(-55, Math.min(55, pos.z));
+}
+
+// ==================== 主循环 ====================
+const clock = new THREE.Clock();
+let walkPhase = 0;
+let groundBob = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.04);
+  const elapsed = clock.elapsedTime;
+
+  // 移动输入（键盘 + 摇杆）
+  let f = 0, r = 0;
+  if (keys['KeyW'] || keys['ArrowUp']) f += 1;
+  if (keys['KeyS'] || keys['ArrowDown']) f -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) r += 1;
+  if (keys['KeyA'] || keys['ArrowLeft']) r -= 1;
+  f += -moveY; r += moveX;
+  let mag = Math.hypot(r, f);
+  if (mag > 1) { r /= mag; f /= mag; mag = 1; }
+
+  const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw);
+  const rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
+  let dirX = fx * f + rx * r;
+  let dirZ = fz * f + rz * r;
+
+  if (mag > 0.05) {
+    player.position.x += dirX * 5.6 * dt;
+    player.position.z += dirZ * 5.6 * dt;
+    resolveCollisions(player.position);
+
+    const targetAngle = Math.atan2(dirX, dirZ);
+    let diff = targetAngle - player.rotation.y;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    player.rotation.y += diff * Math.min(1, dt * 10);
+  }
+
+  // 跳跃物理
+  if (!onGround) {
+    velY -= GRAVITY * dt;
+    player.position.y += velY * dt;
+    if (player.position.y <= 0) {
+      player.position.y = 0;
+      velY = 0;
+      onGround = true;
+    }
+  }
+
+  // 走路 / 舞动动画
+  if (danceTime > 0) {
+    danceTime -= dt;
+    const t = elapsed * 10;
+    legL.rotation.x = Math.sin(t) * 0.4;
+    legR.rotation.x = -Math.sin(t) * 0.4;
+    armL.rotation.z = -0.9 - Math.sin(t) * 0.3;
+    armR.rotation.z = 0.9 + Math.sin(t) * 0.3;
+    armL.rotation.x = 0; armR.rotation.x = 0;
+    player.position.y = Math.abs(Math.sin(t)) * 0.18;
+    player.rotation.y += dt * 3.5;
+  } else if (mag > 0.05) {
+    walkPhase += dt * 9.5;
+    const sw = Math.sin(walkPhase);
+    legL.rotation.x = sw * 0.65;
+    legR.rotation.x = -sw * 0.65;
+    armL.rotation.x = -sw * 0.55;
+    armR.rotation.x = sw * 0.55;
+    groundBob = Math.abs(Math.sin(walkPhase)) * 0.05;
+    if (onGround) player.position.y = groundBob;
+  } else {
+    legL.rotation.x *= 0.9; legR.rotation.x *= 0.9;
+    armL.rotation.x *= 0.9; armR.rotation.x *= 0.9;
+    armL.rotation.z = -0.18; armR.rotation.z = 0.18;
+    groundBob *= 0.9;
+    if (onGround) player.position.y = groundBob;
+  }
+
+  // 越肩相机
+  const camDist = 9;
+  const tx = player.position.x + Math.sin(camYaw) * camDist;
+  const ty = player.position.y + 5.4;
+  const tz = player.position.z + Math.cos(camYaw) * camDist;
+  camera.position.lerp(new THREE.Vector3(tx, ty, tz), 0.09);
+  camera.lookAt(player.position.x, player.position.y + 1.4, player.position.z);
+
+  // 礼物浮动
+  gifts.forEach(g => {
+    g.rotation.y += dt * 0.9;
+    g.position.y = Math.sin(elapsed * 2 + g.userData.phase) * 0.08;
+  });
+
+  // 彩灯闪烁
+  bulbList.forEach(b => {
+    const s = 1 + 0.35 * Math.sin(elapsed * 3.2 + b.userData.phase);
+    b.scale.setScalar(s);
+  });
+  tree.userData.star.rotation.y += dt * 1.3;
+  tree.userData.starGlow.material.opacity = 0.65 + 0.25 * Math.sin(elapsed * 3);
+  treeLight.intensity = 10 + 2 * Math.sin(elapsed * 2.2);
+
+  // 圣诞老人挥手
+  santaArmR.rotation.z = 0.75 + 0.38 * Math.sin(elapsed * 4.5);
+
+  // 麋鹿呼吸
+  reindeer.position.y = Math.abs(Math.sin(elapsed * 2.6)) * 0.05;
+
+  // 炊烟
+  smokePuffs.forEach((p, i) => {
+    const pt = ((elapsed * 0.22 + p.userData.phase) % 1);
+    p.position.set(-12 + 1.8 + Math.sin(pt * 6 + i) * 0.35, 6.2 + pt * 3.4, -9 - 1.1 + pt * 0.6);
+    p.scale.setScalar(0.5 + pt * 1.8);
+    p.material.opacity = 0.4 * (1 - pt);
+  });
+
+  // 飘雪
+  const arr = snow.geometry.attributes.position.array;
+  for (let i = 0; i < snowCount; i++) {
+    arr[i * 3 + 1] -= snowVy[i] * dt;
+    arr[i * 3] += Math.sin(elapsed * 1.3 + snowPhase[i]) * dt * 0.45;
+    if (arr[i * 3 + 1] < 0) {
+      arr[i * 3 + 1] = 30 + Math.random() * 10;
+      arr[i * 3] = (Math.random() - 0.5) * 90;
+      arr[i * 3 + 2] = (Math.random() - 0.5) * 90;
+    }
+  }
+  snow.geometry.attributes.position.needsUpdate = true;
+
+  // 粒子
+  for (let i = bursts.length - 1; i >= 0; i--) {
+    const bm = bursts[i];
+    bm.userData.v.y -= 8 * dt;
+    bm.position.x += bm.userData.v.x * dt;
+    bm.position.y += bm.userData.v.y * dt;
+    bm.position.z += bm.userData.v.z * dt;
+    bm.userData.life -= dt;
+    bm.scale.setScalar(Math.max(0.01, bm.userData.life * 1.6));
+    if (bm.userData.life <= 0) { scene.remove(bm); bursts.splice(i, 1); }
+  }
+
+  renderer.render(scene, camera);
+}
+
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+say('🎄 欢迎来到圣诞雪境，去找小屋和圣诞树吧！');
 </script>
 </body>
 </html>
