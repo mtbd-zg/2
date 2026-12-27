@@ -363,6 +363,25 @@ for (const [x, z] of [[2.15, 2.7], [3.55, 1.78], [1, 4]]) {
 const gestureHint = document.querySelector('#gesture-hint');
 if (gestureHint && matchMedia('(pointer: coarse)').matches) gestureHint.textContent = '单指拖动 · 双指缩放';
 
+const storyPanel = document.querySelector('.story-panel');
+const storyToggle = document.querySelector('#story-toggle');
+const storyAction = document.querySelector('#story-toggle-action');
+const storyContent = document.querySelector('#story-content');
+let storyOpen = innerWidth >= 700;
+function setStoryOpen(open) {
+  storyOpen = open;
+  storyPanel.classList.toggle('is-open', open);
+  storyContent.hidden = !open;
+  storyToggle.setAttribute('aria-expanded', String(open));
+  storyAction.textContent = open ? '收起文字' : '展开文字';
+}
+storyToggle.addEventListener('click', () => setStoryOpen(!storyOpen));
+document.querySelector('.brand').addEventListener('click', event => {
+  event.preventDefault();
+  if (!storyOpen) setStoryOpen(true);
+});
+setStoryOpen(storyOpen);
+
 const snowButton = document.querySelector('#snow-toggle');
 const spinButton = document.querySelector('#spin-toggle');
 snowButton.addEventListener('click', () => {

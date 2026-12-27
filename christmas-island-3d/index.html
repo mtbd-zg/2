@@ -33,21 +33,23 @@
       <a class="github-link" href="https://github.com/mtbd-zg/christmas-island-3d" target="_blank" rel="noreferrer">一个冬夜的小岛 <span>↗</span></a>
     </header>
 
-    <section class="hero" id="home">
-      <div class="eyebrow"><span class="eyebrow-line"></span> A LITTLE ISLAND, A LOT OF MAGIC</div>
-      <h1>圣诞<span>岛</span></h1>
-      <p class="subtitle">雪落在海的中央，灯火为晚归的人亮着。</p>
-      <div class="hero-meta"><span>冬日来信</span><span class="meta-sep">/</span><span>2026 · 12 · 24</span></div>
+    <section class="story-panel" id="home" aria-label="小岛故事">
+      <button type="button" class="story-toggle" id="story-toggle" aria-expanded="false" aria-controls="story-content" title="展开或收起文字介绍">
+        <span class="story-mark" aria-hidden="true">✦</span>
+        <span class="story-title">圣诞岛</span>
+        <span class="story-action" id="story-toggle-action">展开文字</span>
+        <svg class="story-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      </button>
+      <div class="story-content" id="story-content" hidden>
+        <div class="eyebrow"><span class="eyebrow-line"></span>A LITTLE ISLAND, A LOT OF MAGIC</div>
+        <h1>圣诞<span>岛</span></h1>
+        <p class="subtitle">雪落在海的中央，灯火为晚归的人亮着。</p>
+        <p class="story-copy">广场上的圣诞树亮着星星，雪人守着雪橇，山脚下的小屋煮着热可可。也许你刚好赶上第一场雪。</p>
+        <div class="story-meta"><span>冬日来信</span><span class="meta-sep">/</span><span>2026 · 12 · 24</span><span class="story-weather">❄ −6°C</span></div>
+      </div>
     </section>
 
     <div class="scene-hint"><span class="mouse-icon"><i></i></span><span id="gesture-hint">拖动探索 · 滚轮缩放</span></div>
-
-    <aside class="island-card">
-      <div class="card-kicker">THE NORTH STAR ISLAND</div>
-      <h2>今夜，岛上有光。</h2>
-      <p>广场上的圣诞树亮着星星，雪人守着雪橇，山脚下的小屋煮着热可可。也许你刚好赶上第一场雪。</p>
-      <div class="card-footer"><span class="weather-icon">❄</span><span>正在飘雪</span><span class="footer-spacer"></span><span>−6°C</span></div>
-    </aside>
 
     <div class="controls" aria-label="场景控制">
       <button class="control-button active" id="snow-toggle" type="button" aria-pressed="true" title="切换飘雪"><span class="control-symbol">❄</span><span class="control-label">飘雪</span></button>
