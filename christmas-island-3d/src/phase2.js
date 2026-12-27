@@ -237,7 +237,264 @@ export function createPhase2({ scene, surfaceHeight, coast, obstacles, materials
     deck.add(snowRim);
     // small posts with lanterns; leave openings toward the trail (east) and run (south)
     for (const a of [0.78, 1.45, 2.7, 3.68, 4.66, 5.46]) {
-      const px = Math.cos(a) * 116 / 123.4, pz = Math.sin(a) * 0.94;
+      const px = Math.cos(a) * 0.94, pz = Math.sin(a) * 0.94;
+      cylinder(deck, 0.04, 0.055, 0.7, deckWood, px, 0.46, pz, true, 7);
+      const capSnow = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), snowMat);
+      capSnow.scale.y = 0.42;
+      capSnow.position.set(px, 0.84, pz);
+      deck.add(capSnow);
+      addCircleReserved(SUMMIT.x + px, SUMMIT.z + pz, 0.25);
+      obstacles.push({ x: SUMMIT.x + px, z: SUMMIT.z + pz, radius: 0.06, top: baseY + 0.9 });
+      if (a === 0.78 || a === 3.68) {
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshStandardMaterial({
+          color: '#f2eaff', emissive: '#c4a4ff', emissiveIntensity: 2.4, roughness: 0.3,
+        }));
+        bulb.position.set(px, 1.02, pz);
+        deck.add(bulb);
+        addHalo(deck, '#c7b2ff', 0.8, 0.34, px, 1.02, pz);
+        addBulb(SUMMIT.x + px, baseY + 1.04, SUMMIT.z + pz, '#e7dcff');
+      }
+    }
+    // telescope on a tripod near the east edge of the deck
+    const scope = new THREE.Group();
+    scope.position.set(0.24, 0.12, 0.12);
+    deck.add(scope);
+    const tripodMat = mat('#4b3527', 0.86);
+    for (let i = 0; i < 3; i++) {
+      const a = i / 3 * Math.PI * 2 + 0.3;
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.95, 6), tripodMat);
+      leg.position.set(Math.cos(a) * 0.16, 0.44, Math.sin(a) * 0.16);
+      leg.rotation.z = Math.cos(a) * 0.28;
+      leg.rotation.x = -Math.sin(a) * 0.28;
+      leg.castShadow = true;
+      scope.add(leg);
+    }
+    const brass = new THREE.MeshStandardMaterial({ color: '#d9b36e', roughness: 0.32, metalness: 0.66, emissive: '#4a3114', emissiveIntensity: 0.2 });
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, 0.86, 12), brass);
+    tube.position.set(0, 1.06, 0.02);
+    tube.rotation.set(1.05, 0.45, 0.12);
+    tube.castShadow = true;
+    scope.add(tube);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.074, 0.025, 12), new THREE.MeshStandardMaterial({
+      color: '#bfe3f4', emissive: '#6aa7c7', emissiveIntensity: 0.7, roughness: 0.2, metalness: 0.4,
+    }));
+    lens.position.set(Math.sin(0.12) * 0.42 + 0.12, 1.06 + Math.cos(1.05) * 0.4, 0.02 - Math.sin(1.05) * 0.28);
+    lens.rotation.copy(tube.rotation);
+    scope.add(lens);
+    obstacles.push({ x: SUMMIT.x + 0.24, z: SUMMIT.z + 0.12, radius: 0.34, top: baseY + 1.55 });
+    addCircleReserved(SUMMIT.x + 0.24, SUMMIT.z + 0.12, 0.55);
+    // a small hand-painted \"LOOKOUT\" plank on the deck rim
+  }
+
+  // ------------------------------------------------------------------ Hill hut (F3)
+  function makeHutSignTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 720;
+    canvas.height = 200;
+    const c = canvas.getContext('2d');
+    c.fillStyle = '#163a34';
+    c.fillRect(0, 0, canvas.width, canvas.height);
+    c.strokeStyle = '#e6bf7a';
+    c.lineWidth = 8;
+    c.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+    c.strokeStyle = 'rgba(230,191,122,0.35)';
+    c.lineWidth = 2;
+    c.strokeRect(24, 24, canvas.width - 48, canvas.height - 48);
+    c.textAlign = 'center';
+    c.fillStyle = '#f8ebd1';
+    c.font = '700 62px Georgia, "Times New Roman", serif';
+    c.fillText('SNOW HILL HUT', 360, 106);
+    c.fillStyle = '#d6b071';
+    c.font = '600 30px Georgia, "Noto Serif SC", serif';
+    c.fillText('雪 丘 小 屋  ·  SLED & SHELTER', 360, 154);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
+    return texture;
+  }
+  {
+    const baseY = surfaceHeight(HUT.x, HUT.z) + 0.03;
+    const group = new THREE.Group();
+    group.position.set(HUT.x, baseY, HUT.z);
+    group.rotation.y = HUT.yaw;
+    scene.add(group);
+    const wallGreen = mat('#355846', 0.86);
+    const greenDark = mat('#264235', 0.88);
+    const roofRed = mat('#8f3339', 0.74);
+    const cream = mat('#efe2c8', 0.82);
+    const windowMat = new THREE.MeshStandardMaterial({ color: '#ffd997', emissive: '#ffb357', emissiveIntensity: 2.7, roughness: 0.28 });
+    const doorMat = mat('#2b2624', 0.86);
+    const stone = mat('#665850', 0.92);
+    box(group, 1.68, 0.16, 1.3, rockMat, 0, 0.06, 0);
+    box(group, 1.46, 0.94, 1.14, wallGreen, 0, 0.65, 0);
+    box(group, 1.5, 0.06, 1.18, cream, 0, 0.22, 0, false);
+    box(group, 1.5, 0.045, 1.18, cream, 0, 1.12, 0, false);
+    const roofAngle = Math.atan2(0.52, 0.72);
+    for (const side of [-1, 1]) {
+      const slab = box(group, 1.0, 0.1, 1.34, roofRed, side * 0.38, 1.32, 0);
+      slab.rotation.z = -side * roofAngle;
+      const snow = box(group, 0.96, 0.06, 1.35, snowMat, side * 0.38, 1.39, 0, false);
+      snow.rotation.z = -side * roofAngle;
+    }
+    box(group, 0.12, 0.07, 1.38, cream, 0, 1.6, 0, false);
+    box(group, 0.2, 0.48, 0.22, stone, 0.38, 1.46, -0.22);
+    box(group, 0.26, 0.07, 0.28, snowMat, 0.38, 1.73, -0.22, false);
+    // door, wreath and windows
+    box(group, 0.3, 0.56, 0.055, doorMat, 0, 0.51, 0.59);
+    const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.028, 6, 14), greenDark);
+    wreath.position.set(0, 0.58, 0.63);
+    group.add(wreath);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), new THREE.MeshStandardMaterial({ color: '#e7be72', roughness: 0.3, metalness: 0.6 }));
+    knob.position.set(0.095, 0.5, 0.64);
+    group.add(knob);
+    for (const wx of [-0.43, 0.43]) {
+      box(group, 0.22, 0.24, 0.045, windowMat, wx, 0.68, 0.59, false);
+      box(group, 0.03, 0.26, 0.06, woodMat, wx, 0.68, 0.605, false);
+      box(group, 0.26, 0.03, 0.06, woodMat, wx, 0.68, 0.605, false);
+    }
+    // sign above the door
+    box(group, 1.04, 0.29, 0.06, woodMat, 0, 1.0, 0.605);
+    const signTex = makeHutSignTexture();
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.99, 0.25),
+      new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.78, emissive: '#ffffff', emissiveMap: signTex, emissiveIntensity: 0.34 }),
+    );
+    sign.position.set(0, 1.0, 0.64);
+    group.add(sign);
+    box(group, 0.54, 0.08, 0.33, rockMat, 0, 0.035, 0.77);
+    // door lantern
+    box(group, 0.11, 0.15, 0.11, new THREE.MeshBasicMaterial({ color: '#ffd794' }), -0.63, 0.86, 0.62, false);
+    box(group, 0.14, 0.04, 0.14, hatMat, -0.63, 0.97, 0.62, false);
+    addHalo(group, '#ffbc6d', 0.9, 0.32, -0.63, 0.86, 0.67);
+    addBulb(HUT.x + Math.cos(HUT.yaw) * -0.63 + Math.sin(HUT.yaw) * 0.7, baseY + 0.87, HUT.z - Math.sin(HUT.yaw) * -0.63 + Math.cos(HUT.yaw) * 0.7, '#ffe0a0');
+    // snow drifts and a sled leaning on the east wall
+    for (const [px, pz, sc, rot] of [[-0.65, 0.68, 0.24, 0.3], [0.72, 0.72, 0.22, 1.1], [0.92, -0.18, 0.2, 2.2]]) {
+      const drift = new THREE.Mesh(new THREE.DodecahedronGeometry(sc, 0), snowMat);
+      drift.position.set(px, 0.08, pz);
+      drift.scale.y = 0.3;
+      drift.rotation.y = rot;
+      group.add(drift);
+    }
+    const sled = new THREE.Group();
+    sled.position.set(0.92, 0.04, 0.05);
+    sled.rotation.set(0.06, 0.22, -0.16);
+    group.add(sled);
+    for (const sx of [-0.17, 0.17]) {
+      box(sled, 0.045, 0.06, 1.05, woodMat, sx, 0.06, 0.1);
+      const curl = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.028, 6, 10, Math.PI * 1.1), woodMat);
+      curl.position.set(sx, 0.17, -0.45);
+      curl.rotation.set(Math.PI / 2, 0, 0);
+      curl.castShadow = true;
+      sled.add(curl);
+    }
+    for (const sz of [-0.26, 0.02, 0.3, 0.54]) box(sled, 0.42, 0.035, 0.1, mat('#a2623d', 0.8), 0, 0.15, sz, false);
+    obstacles.push({ x: HUT.x, z: HUT.z, radius: 0.92, top: baseY + 1.85 });
+    addCircleReserved(HUT.x, HUT.z, 1.65);
+  }
+
+  // ------------------------------------------------------------------ Hot cocoa cabin plaque (F2)
+  function makeCocoaSignTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 480;
+    canvas.height = 150;
+    const c = canvas.getContext('2d');
+    c.fillStyle = '#482b1d';
+    c.fillRect(0, 0, canvas.width, canvas.height);
+    c.strokeStyle = '#e8bf7b';
+    c.lineWidth = 6;
+    c.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+    c.textAlign = 'center';
+    c.fillStyle = '#f8e7c9';
+    c.font = '700 62px Georgia, "Times New Roman", serif';
+    c.fillText('HOT COCOA', 240, 82);
+    c.fillStyle = '#dcb074';
+    c.font = '600 28px Georgia, "Noto Serif SC", serif';
+    c.fillText('暖 手 热 可 可', 240, 122);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
+    return texture;
+  }
+  {
+    const baseY = surfaceHeight(COCOA_CABIN.x, COCOA_CABIN.z) + 0.03;
+    const group = new THREE.Group();
+    group.position.set(COCOA_CABIN.x, baseY, COCOA_CABIN.z);
+    group.rotation.y = COCOA_CABIN.yaw;
+    group.scale.setScalar(COCOA_CABIN.scale);
+    scene.add(group);
+    box(group, 0.6, 0.21, 0.035, mat('#5c3b26', 0.85), 0.03, 0.76, 0.585);
+    const tex = makeCocoaSignTexture();
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.55, 0.18),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.76, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.28 }),
+    );
+    sign.position.set(0.03, 0.76, 0.607);
+    group.add(sign);
+    addHalo(group, '#ffbc6d', 0.8, 0.26, -0.62, 0.62, 0.68);
+    // two tiny mugs on the window sill
+    const mugMat = mat('#f1e6d2', 0.7);
+    for (const wx of [-0.38, 0.38]) {
+      const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.07, 8), mugMat);
+      mug.position.set(wx + 0.07, 0.36, 0.585);
+      group.add(mug);
     }
   }
+
+  // (The frozen creek itself is painted with terrain vertex colours in main.js.)
+
+  // ------------------------------------------------------------------ A few small pines around the hill
+  let pinesAdded = 0;
+  for (let tries = 0; tries < 140 && pinesAdded < 5; tries++) {
+    const angle = rand() * Math.PI * 2;
+    const rr = 0.68 + rand() * 0.34;
+    const x = HILL.x + Math.cos(angle) * HILL.rx * rr;
+    const z = HILL.z + Math.sin(angle) * HILL.rz * rr;
+    const r = Math.hypot(x, z);
+    const coastR = coast(Math.atan2(z, x));
+    if (r > coastR - 2.45 || r > coastR * 0.9) continue;
+    if (!canPlaceAt(x, z, 0.82)) continue;
+    if (Math.hypot(x - SUMMIT.x, z - SUMMIT.z) < 1.5) continue;
+    const y = surfaceHeight(x, z);
+    if (y < 0.1) continue;
+    const scale = 0.78 + rand() * 0.34;
+    pineBatch.add(x, y, z, scale, rand() * Math.PI * 2, 0.86 + rand() * 0.12);
+    obstacles.push({ x, z, radius: 0.29 * scale, top: y + 2.12 * scale });
+    pinesAdded++;
+  }
+
+  // ------------------------------------------------------------------ Final reserves
+  addCircleReserved(HILL.x, HILL.z, 3.12);
+  addCircleReserved(HUT.x, HUT.z, 1.65);
+  addCircleReserved(-5.65, 3.05, 1.2);
+  const tunnelCenter = { x: Math.cos(TUNNEL.angle) * (coast(TUNNEL.angle) - 1.32), z: Math.sin(TUNNEL.angle) * (coast(TUNNEL.angle) - 1.32) };
+  const trestleCenter = { x: Math.cos(TRESTLE.angle) * (coast(TRESTLE.angle) - 1.32), z: Math.sin(TRESTLE.angle) * (coast(TRESTLE.angle) - 1.32) };
+  addCircleReserved(tunnelCenter.x, tunnelCenter.z, 2.05);
+  addCircleReserved(trestleCenter.x, trestleCenter.z, 1.35);
+
+  // ------------------------------------------------------------------ Bulb points + animation
+  const bulbGeometry = new THREE.BufferGeometry();
+  bulbGeometry.setAttribute('position', new THREE.Float32BufferAttribute(bulbPositions, 3));
+  bulbGeometry.setAttribute('color', new THREE.Float32BufferAttribute(bulbColors, 3));
+  const bulbMaterial = new THREE.PointsMaterial({
+    map: glow,
+    size: isSmallScreen ? 0.24 : 0.22,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    sizeAttenuation: true,
+  });
+  const bulbPoints = new THREE.Points(bulbGeometry, bulbMaterial);
+  scene.add(bulbPoints);
+
+  function update(t) {
+    bulbMaterial.opacity = 0.76 + 0.18 * Math.sin(t * 2.3 + 0.4);
+    for (let i = 0; i < halos.length; i++) {
+      const halo = halos[i];
+      halo.material.opacity = halo.userData.baseOpacity * (0.84 + 0.16 * Math.sin(t * 1.8 + i * 1.4));
+    }
+  }
+
+  return { reserved, pathSamples, update };
 }
