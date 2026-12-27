@@ -354,7 +354,7 @@ snowButton.addEventListener('click', () => {
 spinButton.addEventListener('click', () => {
   controls.autoRotate = !controls.autoRotate;
   spinButton.classList.toggle('active', controls.autoRotate);
-  spinButton.setAttribute('aria-pressed', String(spinButton.attributes['aria-pressed']));
+  spinButton.setAttribute('aria-pressed', String(controls.autoRotate));
 });
 const experience = document.querySelector('.experience');
 const walkUI = document.querySelector('.walk-ui');
