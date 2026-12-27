@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 
 // Terrain-following third-person movement for the little Polar Post messenger.
-export const spawn = { x: 4.1, z: 4.45, yaw: 0.69 };
+export const spawn = { x: 4.1, z: 4.45, yaw: 1.35 };
 
 export function createWalk({ camera, canvas, terrain, coast, obstacles, character, onExit }) {
   const pad = document.querySelector('#joystick');
   const knob = pad.firstElementChild;
   const keys = new Set();
   const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
-  let active = false, moveId = null, lookId = null, lastX = 0, lastY = 0;
+  let active = false, riding = false, moveId = null, lookId = null, lastX = 0, lastY = 0;
   let x, z, yaw, pitch, facing, strafe = 0, forward = 0, zoom = 1;
   const view = new THREE.Vector3();
   const PITCH_MIN = -0.68, PITCH_MAX = -0.06;
@@ -64,6 +64,16 @@ export function createWalk({ camera, canvas, terrain, coast, obstacles, characte
     applyCamera();
   }
 
+  function teleport(tx, tz, nextYaw = facing) {
+    x = tx;
+    z = tz;
+    yaw = nextYaw;
+    facing = nextYaw;
+    pitch = -0.2;
+    zoom = 1;
+    applyCamera();
+  }
+
   function clearInput() {
     keys.clear();
     moveId = lookId = null;
@@ -81,7 +91,7 @@ export function createWalk({ camera, canvas, terrain, coast, obstacles, characte
     knob.style.transform = `translate(${strafe * width * 0.29}px, ${-forward * height * 0.29}px)`;
   }
   pad.addEventListener('pointerdown', event => {
-    if (!active || moveId !== null) return;
+    if (!active || riding || moveId !== null) return;
     pad.setPointerCapture(moveId = event.pointerId);
     joystick(event);
   });
@@ -95,7 +105,7 @@ export function createWalk({ camera, canvas, terrain, coast, obstacles, characte
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(event, endMove);
 
   canvas.addEventListener('pointerdown', event => {
-    if (!active || lookId !== null || event.button !== 0) return;
+    if (!active || riding || lookId !== null || event.button !== 0) return;
     canvas.setPointerCapture(lookId = event.pointerId);
     lastX = event.clientX;
     lastY = event.clientY;
@@ -111,7 +121,7 @@ export function createWalk({ camera, canvas, terrain, coast, obstacles, characte
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, endLook);
 
   canvas.addEventListener('wheel', event => {
-    if (!active) return;
+    if (!active || riding) return;
     event.preventDefault();
     zoom = Math.min(1.35, Math.max(0.7, zoom + event.deltaY * 0.0008));
     applyCamera();
@@ -119,8 +129,12 @@ export function createWalk({ camera, canvas, terrain, coast, obstacles, characte
 
   window.addEventListener('keydown', event => {
     if (!active || event.altKey || event.metaKey || event.ctrlKey) return;
-    if (event.code === 'Escape') { event.preventDefault(); onExit(); }
-    if (!movementKeys.has(event.code)) return;
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      onExit();
+      return;
+    }
+    if (riding || !movementKeys.has(event.code)) return;
     event.preventDefault();
     keys.add(event.code);
   });
@@ -141,16 +155,28 @@ export function createWalk({ camera, canvas, terrain, coast, obstacles, characte
   return {
     start() {
       active = true;
+      riding = false;
       if (character) character.group.visible = true;
       reset();
     },
     stop() {
       active = false;
+      riding = false;
       clearInput();
       if (character) character.group.visible = false;
     },
     reset,
+    teleport,
+    setRiding(value) {
+      riding = value;
+      clearInput();
+      if (character) {
+        character.group.visible = active && !value;
+        if (value) character.reset();
+      }
+    },
     update(dt) {
+      if (!active || riding) return;
       const side = strafe + Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
       const ahead = forward + Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'));
       yaw += (Number(keys.has('ArrowLeft')) - Number(keys.has('ArrowRight'))) * dt * 1.8;

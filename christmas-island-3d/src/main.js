@@ -3,6 +3,10 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createWalk, spawn } from './walk.js';
 import { createHoliday } from './holiday.js';
 import { createCharacter } from './character.js';
+import { createPineBatch } from './nature.js';
+import { createExpansion } from './expansion.js';
+import { createTrain } from './train.js';
+import { createMusic } from './music.js';
 
 const obstacles = [];
 
@@ -10,27 +14,55 @@ const container = document.querySelector('#scene');
 const loading = document.querySelector('#loading');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#111d35');
-scene.fog = new THREE.FogExp2('#111d35', 0.012);
+scene.fog = new THREE.FogExp2('#111d35', 0.0105);
 
 const isPhoneLayout = () => innerWidth < 700;
-const camera = new THREE.PerspectiveCamera(isPhoneLayout() ? 52 : 38, innerWidth / innerHeight, 0.1, 180);
-camera.position.set(0, isPhoneLayout() ? 12.4 : 10.2, isPhoneLayout() ? 27 : 20.4);
+// The overview fits the whole expanded island whatever the window shape is: phone,
+// tablet, tall workbench pane or a wide desktop window.
+function overviewConfig() {
+  const aspect = innerWidth / innerHeight;
+  const phone = isPhoneLayout();
+  const fov = phone ? 56 : aspect < 0.9 ? 52 : 38;
+  const tanHalf = Math.tan(fov * Math.PI / 360);
+  const distance = Math.max(
+    phone ? 26 : 22,
+    (phone ? 11.0 : 11.5) / (tanHalf * aspect),
+    9.6 / tanHalf,
+  );
+  const target = { x: 0, y: 1.3, z: 0.2 };
+  const pitch = 0.414;
+  return {
+    fov,
+    distance,
+    minDistance: Math.max(10, distance * 0.42),
+    maxDistance: Math.max(38, distance * 1.35),
+    target,
+    position: {
+      x: target.x,
+      y: target.y + distance * Math.sin(pitch),
+      z: target.z + distance * Math.cos(pitch),
+    },
+  };
+}
+const initialOverview = overviewConfig();
+const camera = new THREE.PerspectiveCamera(initialOverview.fov, innerWidth / innerHeight, 0.1, 220);
+camera.position.set(initialOverview.position.x, initialOverview.position.y, initialOverview.position.z);
 const renderer = new THREE.WebGLRenderer({ antialias: !isPhoneLayout(), alpha: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, isPhoneLayout() ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, isPhoneLayout() ? 1.35 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = isPhoneLayout() ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
 container.appendChild(renderer.domElement);
 
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 1.35, 0);
+controls.target.set(initialOverview.target.x, initialOverview.target.y, initialOverview.target.z);
 controls.enableDamping = true;
 controls.dampingFactor = 0.045;
-controls.minDistance = isPhoneLayout() ? 16 : 11;
-controls.maxDistance = isPhoneLayout() ? 40 : 32;
+controls.minDistance = initialOverview.minDistance;
+controls.maxDistance = initialOverview.maxDistance;
 controls.rotateSpeed = 0.72;
 controls.zoomSpeed = 0.85;
 controls.minPolarAngle = 0.28;
@@ -40,16 +72,19 @@ controls.autoRotateSpeed = 0.35;
 
 scene.add(new THREE.HemisphereLight(0xc5dcff, 0x263047, 1.7));
 const moonLight = new THREE.DirectionalLight(0xc9ddff, 3.2);
-moonLight.position.set(-7, 13, 8);
+moonLight.position.set(-9, 16, 10);
 moonLight.castShadow = true;
-moonLight.shadow.mapSize.set(2048, 2048);
-moonLight.shadow.camera.left = -13;
-moonLight.shadow.camera.right = 13;
-moonLight.shadow.camera.top = 13;
-moonLight.shadow.camera.bottom = -13;
+const shadowSize = isPhoneLayout() ? 1024 : 2048;
+moonLight.shadow.mapSize.set(shadowSize, shadowSize);
+moonLight.shadow.camera.left = -15.5;
+moonLight.shadow.camera.right = 15.5;
+moonLight.shadow.camera.top = 15.5;
+moonLight.shadow.camera.bottom = -15.5;
+moonLight.shadow.camera.near = 1;
+moonLight.shadow.camera.far = 60;
 moonLight.shadow.bias = -0.00025;
 scene.add(moonLight);
-const warmFill = new THREE.PointLight(0xffbd72, 38, 22, 2);
+const warmFill = new THREE.PointLight(0xffbd72, 38, 26, 2);
 warmFill.position.set(2, 5, 3);
 scene.add(warmFill);
 
@@ -62,16 +97,31 @@ const woodMat = mat('#68463a', 0.9);
 const roofMat = mat('#9b3e3d', 0.8);
 const roofSnow = mat('#dce9e9', 0.88);
 
-// A radial, hand-shaped island with a snowy highland.
-const islandRadius = 7.35;
+// A radial, hand-shaped island with a snowy highland. The expansion stretches the
+// coastline out to 10.4 and carves a shallow basin for the moonlit frozen lake.
+const islandRadius = 10.4;
+const lake = { cx: 6.2, cz: 0.55, rx: 1.95, rz: 1.42, rot: -0.18, y: -0.16 };
+function lakeDistance(x, z) {
+  const dx = x - lake.cx, dz = z - lake.cz;
+  const c = Math.cos(lake.rot), s = Math.sin(lake.rot);
+  const lx = dx * c - dz * s;
+  const lz = dx * s + dz * c;
+  return Math.hypot(lx / lake.rx, lz / lake.rz);
+}
 function edgeRadius(a) { return islandRadius * (1 + 0.045 * Math.sin(3 * a + 0.4) + 0.027 * Math.sin(5 * a - 0.8)); }
 function surfaceHeight(x, z) {
   const a = Math.atan2(z, x);
   const r = Math.hypot(x, z) / edgeRadius(a);
   const mountain = Math.hypot(x + 1.05, z + 0.5);
-  return -0.28 + 1.05 * Math.pow(Math.max(0, 1 - r), 1.28) + 2.35 * Math.exp(-(mountain * mountain) / 10.5) * (1 - 0.22 * r);
+  const base = -0.28 + 1.05 * Math.pow(Math.max(0, 1 - r), 1.28) + 2.35 * Math.exp(-(mountain * mountain) / 10.5) * (1 - 0.22 * r);
+  const lakeD = lakeDistance(x, z);
+  if (lakeD < 1.26) {
+    const blend = 1 - THREE.MathUtils.smoothstep(lakeD, 0.98, 1.26);
+    return base + (lake.y - base) * blend;
+  }
+  return base;
 }
-const rings = 44, sides = 112;
+const rings = 52, sides = 128;
 const positions = [], colors = [], indices = [];
 const rockColor = new THREE.Color('#46535d');
 const frostColor = new THREE.Color('#b9cbd0');
@@ -88,6 +138,11 @@ for (let ring = 0; ring <= rings; ring++) {
     const color = new THREE.Color();
     if (y < 0.18) color.copy(rockColor).lerp(frostColor, THREE.MathUtils.smoothstep(y, -0.28, 0.18));
     else color.copy(frostColor).lerp(snowColor, THREE.MathUtils.smoothstep(y, 0.18, 1.0));
+    const lakeD = lakeDistance(x, z);
+    if (lakeD < 1.38) {
+      const blend = 1 - THREE.MathUtils.smoothstep(lakeD, 1.0, 1.38);
+      color.copy(frostColor).lerp(snowColor, 0.45 + 0.55 * blend);
+    }
     const variation = 0.97 + 0.03 * Math.sin(x * 3.7 + z * 1.2) * Math.cos(z * 4.4);
     colors.push(color.r * variation, color.g * variation, color.b * variation);
   }
@@ -112,14 +167,14 @@ island.castShadow = true;
 scene.add(island);
 
 // Rocky skirt below the snowy land edge.
-const skirt = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 6.95, 1.15, 112, 1), rockMat);
-skirt.position.y = -0.88;
+const skirt = new THREE.Mesh(new THREE.CylinderGeometry(10.15, 9.85, 1.35, 128, 1), rockMat);
+skirt.position.y = -1.0;
 skirt.castShadow = true;
 skirt.receiveShadow = true;
 scene.add(skirt);
-for (let i = 0; i < 27; i++) {
-  const a = i / 27 * Math.PI * 2;
-  const r = edgeRadius(a) * 0.97;
+for (let i = 0; i < 38; i++) {
+  const a = i / 38 * Math.PI * 2;
+  const r = edgeRadius(a) * 0.975;
   const pebble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.25 + (i % 3) * 0.08, 0), i % 2 ? rockMat : snowMat);
   pebble.position.set(Math.cos(a) * r, -0.21, Math.sin(a) * r);
   pebble.scale.set(1.25, 0.68, 0.95);
@@ -129,8 +184,8 @@ for (let i = 0; i < 27; i++) {
 }
 
 // Endless, gently rippling midnight water.
-const waterSegments = isPhoneLayout() ? 64 : 120;
-const waterGeometry = new THREE.PlaneGeometry(150, 150, waterSegments, waterSegments);
+const waterSegments = isPhoneLayout() ? 40 : 80;
+const waterGeometry = new THREE.PlaneGeometry(170, 170, waterSegments, waterSegments);
 waterGeometry.rotateX(-Math.PI / 2);
 const waterPositions = waterGeometry.attributes.position;
 const waterBase = new Float32Array(waterPositions.array);
@@ -175,36 +230,6 @@ for (let band = 0; band < 3; band++) {
   const curve = new THREE.CatmullRomCurve3(points);
   const aurora = new THREE.Mesh(new THREE.TubeGeometry(curve, 100, 0.075 + band * 0.018, 7, false), new THREE.MeshBasicMaterial({ color: band === 1 ? '#8ee1cf' : '#91b9d8', transparent: true, opacity: 0.18 - band * 0.025 }));
   scene.add(aurora);
-}
-
-function addTree(x, z, scale = 1) {
-  const y = surfaceHeight(x, z);
-  if (y < -0.05) return;
-  obstacles.push({ x, z, radius: 0.29 * scale, top: y + 2.12 * scale });
-  const tree = new THREE.Group();
-  tree.position.set(x, y, z);
-  tree.scale.setScalar(scale);
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.11, 0.52, 7), woodMat);
-  trunk.position.y = 0.25;
-  trunk.castShadow = true;
-  tree.add(trunk);
-  const tiers = [
-    { r: 0.49, h: 0.95, y: 0.74, color: darkGreen },
-    { r: 0.39, h: 0.88, y: 1.25, color: pineGreen },
-    { r: 0.28, h: 0.8, y: 1.72, color: darkGreen },
-  ];
-  for (const tier of tiers) {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(tier.r, tier.h, 8, 1), tier.color);
-    cone.position.y = tier.y;
-    cone.rotation.y = 0.2;
-    cone.castShadow = true;
-    tree.add(cone);
-    const snowCap = new THREE.Mesh(new THREE.ConeGeometry(tier.r * 0.86, tier.h * 0.75, 8, 1), snowMat);
-    snowCap.position.y = tier.y + tier.h * 0.14;
-    snowCap.castShadow = true;
-    tree.add(snowCap);
-  }
-  scene.add(tree);
 }
 
 function addCabin(x, z, scale = 1, rotation = 0) {
@@ -304,6 +329,9 @@ const pathCurve = new THREE.CatmullRomCurve3(pathPoints);
 const path = new THREE.Mesh(new THREE.TubeGeometry(pathCurve, 80, 0.075, 6, false), mat('#c5bda9', 1));
 scene.add(path);
 
+// Trees in the village and the new forest share one instanced batch.
+const pines = createPineBatch(scene, { woodMat, snowMat, darkGreen, pineGreen });
+
 // The island's Christmas centerpiece: a giant tree, snowman, reindeer-drawn sleigh,
 // presents, lanterns, candy canes and garlands of warm fairy lights.
 const holiday = createHoliday({
@@ -316,6 +344,68 @@ const holiday = createHoliday({
   materials: { snowMat, woodMat, rockMat },
 });
 
+// North: snow forest postal road. East: moonlit frozen lake.
+const expansion = createExpansion({
+  scene,
+  surfaceHeight,
+  obstacles,
+  materials: { snowMat, woodMat, rockMat },
+  pineBatch: pines,
+  pathCurve,
+  coast: edgeRadius,
+  lake,
+  isSmallScreen: isPhoneLayout(),
+});
+
+// The ring railway, its station and the rideable little train.
+const train = createTrain({
+  scene,
+  terrain: surfaceHeight,
+  coast: edgeRadius,
+  obstacles,
+  materials: { snowMat, woodMat, rockMat },
+  isSmallScreen: isPhoneLayout(),
+});
+
+// A sparse grove, seeded so the island is laid out consistently on every visit.
+let seed = 20261224;
+function random() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+const pathSamples = [
+  ...pathCurve.getPoints(48).map(point => ({ x: point.x, z: point.z })),
+  ...expansion.pathSamples,
+];
+const reserved = [...holiday.reserved, ...expansion.reserved, ...train.reserved];
+const treeTarget = isPhoneLayout() ? 28 : 40;
+const scatterPoints = [];
+let placed = 0, tries = 0;
+while (placed < treeTarget && tries < 2400) {
+  tries++;
+  const a = random() * Math.PI * 2;
+  const coastR = edgeRadius(a);
+  const r = Math.sqrt(random()) * coastR * 0.9;
+  const x = Math.cos(a) * r;
+  const z = Math.sin(a) * r;
+  const radialToCoast = r / coastR;
+  const trackR = coastR - 1.32;
+  const y = surfaceHeight(x, z);
+  const blocked = radialToCoast > 0.9
+    || Math.abs(r - trackR) < 1.25
+    || y < 0.08
+    || Math.hypot(x - spawn.x, z - spawn.z) < 1.3
+    || Math.hypot(x - lighthouseX, z - lighthouseZ) < 1.4
+    || cabins.some(cabin => Math.hypot(x - cabin.x, z - cabin.z) < 1.4)
+    || reserved.some(([hx, hz, hr]) => Math.hypot(x - hx, z - hz) < hr)
+    || scatterPoints.some(point => Math.hypot(x - point.x, z - point.z) < 1.35)
+    || pathSamples.some(point => Math.hypot(x - point.x, z - point.z) < 0.8);
+  if (blocked) continue;
+  const scale = 0.72 + random() * 0.48;
+  pines.add(x, y, z, scale, random() * Math.PI * 2, 1);
+  obstacles.push({ x, z, radius: 0.29 * scale, top: y + 2.12 * scale });
+  scatterPoints.push({ x, z });
+  placed++;
+}
+pines.finalize();
+
 // The holiday props collide as low cylinders; give the follow camera a rough height for them.
 for (const obstacle of obstacles) {
   if (obstacle.top === undefined) {
@@ -323,32 +413,14 @@ for (const obstacle of obstacles) {
   }
 }
 
-// A sparse grove, seeded so the island is laid out consistently on every visit.
-let seed = 20261224;
-function random() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
-const pathSamples = pathCurve.getPoints(40);
-let placed = 0, tries = 0;
-while (placed < 40 && tries < 1600) {
-  tries++;
-  const x = (random() * 2 - 1) * 6.45;
-  const z = (random() * 2 - 1) * 6.45;
-  const radial = Math.hypot(x, z) / edgeRadius(Math.atan2(z, x));
-  const blocked = [[2.15, 2.7], [3.55, 1.78], [1, 4], [lighthouseX, lighthouseZ]].some(([hx, hz]) => Math.hypot(x - hx, z - hz) < 1.35)
-    || holiday.reserved.some(([hx, hz, hr]) => Math.hypot(x - hx, z - hz) < hr)
-    || pathSamples.some(point => Math.hypot(x - point.x, z - point.z) < 0.72);
-  if (radial > 0.88 || blocked || Math.hypot(x - spawn.x, z - spawn.z) < 1.15 || surfaceHeight(x, z) < 0.12) continue;
-  addTree(x, z, 0.72 + random() * 0.48);
-  placed++;
-}
-
-// Falling snow, with a slight crosswind and natural drift.
-const snowCount = isPhoneLayout() ? 950 : 1750;
+// Falling snow, with a slight crosswind and natural drift. The volume covers the bigger island.
+const snowCount = isPhoneLayout() ? 1000 : 1800;
 const snowData = new Float32Array(snowCount * 3);
 const snowVelocity = new Float32Array(snowCount);
 for (let i = 0; i < snowCount; i++) {
-  snowData[i * 3] = (Math.random() - 0.5) * 34;
-  snowData[i * 3 + 1] = Math.random() * 23 - 1;
-  snowData[i * 3 + 2] = (Math.random() - 0.5) * 31;
+  snowData[i * 3] = (Math.random() - 0.5) * 42;
+  snowData[i * 3 + 1] = Math.random() * 25 - 1;
+  snowData[i * 3 + 2] = (Math.random() - 0.5) * 38;
   snowVelocity[i] = 0.65 + Math.random() * 1.3;
 }
 const snowGeometry = new THREE.BufferGeometry();
@@ -410,30 +482,142 @@ treeLightButton.addEventListener('click', () => {
   treeLightButton.classList.toggle('active', treeLightsOn);
   treeLightButton.setAttribute('aria-pressed', String(treeLightsOn));
 });
+
+// ---- Christmas music: synthesized in the browser, starts on the first tap or key -----------------
+const music = createMusic();
+const musicButton = document.querySelector('#music-toggle');
+let musicOn = true;
+function paintMusicButton() {
+  musicButton.classList.toggle('active', musicOn);
+  musicButton.setAttribute('aria-pressed', String(musicOn));
+  musicButton.title = musicOn ? '关闭圣诞音乐' : '开启圣诞音乐';
+}
+paintMusicButton();
+function armMusic() {
+  const needsMusic = event => {
+    if (!musicOn) return false;
+    const target = event.target;
+    return !(target instanceof Element && target.closest('#music-toggle'));
+  };
+  window.addEventListener('pointerdown', event => {
+    if (needsMusic(event)) music.start();
+  }, { capture: true, once: true });
+  window.addEventListener('keydown', event => {
+    if (needsMusic(event)) music.start();
+  }, { capture: true, once: true });
+}
+armMusic();
+musicButton.addEventListener('click', () => {
+  musicOn = !musicOn;
+  music.setOn(musicOn);
+  paintMusicButton();
+});
+
 const experience = document.querySelector('.experience');
 const walkUI = document.querySelector('.walk-ui');
 const walkButton = document.querySelector('#walk-toggle');
 const walkGuide = document.querySelector('#walk-guide');
+const walkModeLabel = document.querySelector('#walk-mode-label');
+const rideButton = document.querySelector('#ride-toggle');
+const sceneFade = document.querySelector('#scene-fade');
 let walking = false;
+let riding = false;
+let canBoard = false;
+let rideTransition = false;
+let rideToken = 0;
 const character = createCharacter();
 character.group.visible = false;
 scene.add(character.group);
+const touchControls = matchMedia('(any-pointer: coarse)').matches;
+const walkGuideDefault = touchControls ? '左手摇杆移动 · 右手滑动转视角' : 'WASD 移动 · 拖动看四周';
+if (touchControls) walkGuide.textContent = walkGuideDefault;
 const walk = createWalk({ camera, canvas: renderer.domElement, terrain: surfaceHeight, coast: edgeRadius, obstacles, character, onExit: () => setWalking(false) });
-if (matchMedia('(any-pointer: coarse)').matches) walkGuide.textContent = '左手摇杆移动 · 右手滑动转视角';
 
 function resetOrbit() {
-  const phone = isPhoneLayout();
-  camera.position.set(0, phone ? 12.4 : 10.2, phone ? 27 : 20.4);
-  controls.target.set(0, 1.35, 0);
+  const overview = overviewConfig();
+  camera.position.set(overview.position.x, overview.position.y, overview.position.z);
+  controls.target.set(overview.target.x, overview.target.y, overview.target.z);
   controls.update();
 }
 function resizeCamera() {
   camera.aspect = innerWidth / innerHeight;
-  camera.fov = walking ? (isPhoneLayout() ? 68 : 60) : (isPhoneLayout() ? 52 : 38);
+  const narrowView = isPhoneLayout() || camera.aspect < 0.8;
+  camera.fov = riding ? (narrowView ? 64 : 58) : walking ? (narrowView ? 68 : 60) : overviewConfig().fov;
   camera.updateProjectionMatrix();
+}
+function paintRideButton(loading = false) {
+  if (riding) {
+    rideButton.hidden = false;
+    rideButton.textContent = loading ? '下车中…' : '下车';
+  } else if (walking && canBoard) {
+    rideButton.hidden = false;
+    rideButton.textContent = loading ? '上车中…' : '乘坐小火车';
+  } else {
+    rideButton.hidden = true;
+  }
+}
+function runFade(swap) {
+  if (rideTransition) return;
+  rideTransition = true;
+  const token = ++rideToken;
+  walkButton.disabled = true;
+  rideButton.disabled = true;
+  paintRideButton(true);
+  sceneFade.classList.add('is-visible');
+  setTimeout(() => {
+    if (token !== rideToken) return;
+    swap();
+    rideTransition = false;
+    walkButton.disabled = false;
+    rideButton.disabled = false;
+    paintRideButton(false);
+    requestAnimationFrame(() => sceneFade.classList.remove('is-visible'));
+  }, 190);
+}
+function cancelRideTransition() {
+  rideToken++;
+  rideTransition = false;
+  walkButton.disabled = false;
+  rideButton.disabled = false;
+  sceneFade.classList.remove('is-visible');
+}
+function boardTrain() {
+  runFade(() => {
+    riding = true;
+    canBoard = false;
+    train.setRiding(true);
+    walk.setRiding(true);
+    experience.classList.add('riding');
+    walkModeLabel.textContent = '环岛小火车';
+    walkGuide.textContent = '沿途经过雪林邮路与月光冻湖';
+    train.snapRideCamera(camera);
+    resizeCamera();
+  });
+}
+function leaveTrain() {
+  runFade(() => {
+    riding = false;
+    train.setRiding(false);
+    walk.setRiding(false);
+    experience.classList.remove('riding');
+    walk.teleport(train.station.ground.x, train.station.ground.z, train.station.yaw);
+    walkModeLabel.textContent = '小邮差漫游中';
+    walkGuide.textContent = walkGuideDefault;
+    resizeCamera();
+  });
+}
+function clearRiding() {
+  riding = false;
+  canBoard = false;
+  train.setRiding(false);
+  if (walk) walk.setRiding(false);
+  experience.classList.remove('riding');
+  walkModeLabel.textContent = '小邮差漫游中';
+  walkGuide.textContent = walkGuideDefault;
 }
 function setWalking(value) {
   walking = value;
+  if (!value) { cancelRideTransition(); clearRiding(); }
   controls.enabled = !value;
   experience.classList.toggle('walking', value);
   walkUI.hidden = !value;
@@ -442,17 +626,42 @@ function setWalking(value) {
   if (value) walk.start();
   else { walk.stop(); resetOrbit(); }
   resizeCamera();
+  paintRideButton();
 }
 walkButton.addEventListener('click', () => setWalking(!walking));
-document.querySelector('#reset-view').addEventListener('click', () => walking ? walk.reset() : resetOrbit());
+rideButton.addEventListener('click', () => {
+  if (rideTransition || !walking) return;
+  if (riding) leaveTrain();
+  else if (canBoard) boardTrain();
+});
+document.querySelector('#reset-view').addEventListener('click', () => {
+  if (riding) return;
+  if (walking) walk.reset();
+  else resetOrbit();
+});
+
+resizeCamera();
 
 let lastPhoneLayout = isPhoneLayout();
 const clock = new THREE.Clock();
-function animate() {
-  const dt = Math.min(clock.getDelta(), 0.05);
-  const t = clock.elapsedTime;
-  if (walking) walk.update(dt);
-  else controls.update(dt);
+function frame(dt, t) {
+  expansion.update(t);
+  train.update(dt, t);
+  if (walking) {
+    if (riding) {
+      train.updateRideCamera(camera, dt);
+    } else {
+      walk.update(dt);
+      const s = train.station;
+      const nextCanBoard = Math.hypot(character.group.position.x - s.ground.x, character.group.position.z - s.ground.z) < s.boardRadius;
+      if (nextCanBoard !== canBoard) {
+        canBoard = nextCanBoard;
+        if (!rideTransition) paintRideButton(false);
+      }
+    }
+  } else {
+    controls.update(dt);
+  }
   const p = waterGeometry.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = waterBase[i * 3];
@@ -460,17 +669,16 @@ function animate() {
     p.array[i * 3 + 1] = Math.sin(x * 0.16 + t * 0.75) * 0.045 + Math.cos(z * 0.19 - t * 0.56) * 0.035;
   }
   p.needsUpdate = true;
-  waterGeometry.computeVertexNormals();
   const sp = snowGeometry.attributes.position;
   for (let i = 0; i < snowCount; i++) {
     const j = i * 3;
-    sp.array[j + 1] -= snowVelocity[i] * 0.018;
-    sp.array[j] += Math.sin(t * 0.55 + i) * 0.002 + 0.006;
-    sp.array[j + 2] += Math.cos(t * 0.36 + i * 0.1) * 0.002;
+    sp.array[j + 1] -= snowVelocity[i] * 1.05 * dt;
+    sp.array[j] += (Math.sin(t * 0.55 + i) * 0.12 + 0.42) * dt;
+    sp.array[j + 2] += Math.cos(t * 0.36 + i * 0.1) * 0.12 * dt;
     if (sp.array[j + 1] < -1.6) {
-      sp.array[j + 1] = 20 + Math.random() * 3;
-      sp.array[j] = (Math.random() - 0.5) * 34;
-      sp.array[j + 2] = (Math.random() - 0.5) * 31;
+      sp.array[j + 1] = 22 + Math.random() * 3;
+      sp.array[j] = (Math.random() - 0.5) * 42;
+      sp.array[j + 2] = (Math.random() - 0.5) * 38;
     }
   }
   sp.needsUpdate = true;
@@ -481,17 +689,23 @@ function animate() {
   stars.material.opacity = 0.65 + Math.sin(t * 0.35) * 0.08;
   holiday.update(t);
   renderer.render(scene, camera);
+}
+function animate() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+  frame(dt, t);
   requestAnimationFrame(animate);
 }
 
 addEventListener('resize', () => {
   const phoneLayout = isPhoneLayout();
   resizeCamera();
-  renderer.setPixelRatio(Math.min(devicePixelRatio, phoneLayout ? 1.5 : 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, phoneLayout ? 1.35 : 2));
   renderer.setSize(innerWidth, innerHeight);
+  const overview = overviewConfig();
+  controls.minDistance = overview.minDistance;
+  controls.maxDistance = overview.maxDistance;
   if (phoneLayout !== lastPhoneLayout) {
-    controls.minDistance = phoneLayout ? 16 : 11;
-    controls.maxDistance = phoneLayout ? 40 : 32;
     if (!walking) resetOrbit();
     lastPhoneLayout = phoneLayout;
   }
