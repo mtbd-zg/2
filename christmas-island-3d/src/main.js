@@ -7,6 +7,11 @@ import { createPineBatch } from './nature.js';
 import { createExpansion } from './expansion.js';
 import { createTrain } from './train.js';
 import { createMusic } from './music.js';
+import { createPhase2 } from './phase2.js';
+import { createAnimals } from './animals.js';
+import { createInteriors } from './interiors.js';
+import { createWinterEffects } from './winter-effects.js';
+import { HILL, HUT, CREEK, CREEK_DEPTH, DOORS, polylineDistance } from './phase2-config.js';
 
 const obstacles = [];
 
@@ -113,19 +118,38 @@ function surfaceHeight(x, z) {
   const a = Math.atan2(z, x);
   const r = Math.hypot(x, z) / edgeRadius(a);
   const mountain = Math.hypot(x + 1.05, z + 0.5);
-  const base = -0.28 + 1.05 * Math.pow(Math.max(0, 1 - r), 1.28) + 2.35 * Math.exp(-(mountain * mountain) / 10.5) * (1 - 0.22 * r);
+  let y = -0.28 + 1.05 * Math.pow(Math.max(0, 1 - r), 1.28) + 2.35 * Math.exp(-(mountain * mountain) / 10.5) * (1 - 0.22 * r);
+  // Phase two: a compact snow hill in the west with a small flat pad for the hill hut.
+  const hillD = Math.hypot((x - HILL.x) / HILL.rx, (z - HILL.z) / HILL.rz);
+  if (hillD < 1) {
+    const q = 1 - hillD * hillD;
+    y += HILL.height * q * q;
+  }
+  const padD = Math.hypot(x - HUT.x, z - HUT.z);
+  if (padD < HUT.padBlend) {
+    const padBlend = 1 - THREE.MathUtils.smoothstep(padD, HUT.padFlat, HUT.padBlend);
+    y += (HUT.pad - y) * padBlend;
+  }
+  // A narrow frozen creek cuts a shallow ravine from the hill foot down to the coast.
+  const creekD = polylineDistance(x, z, CREEK);
+  if (creekD < 1.12) {
+    const cut = 1 - THREE.MathUtils.smoothstep(creekD, 0.22, 1.08);
+    y -= CREEK_DEPTH * cut;
+  }
   const lakeD = lakeDistance(x, z);
   if (lakeD < 1.26) {
     const blend = 1 - THREE.MathUtils.smoothstep(lakeD, 0.98, 1.26);
-    return base + (lake.y - base) * blend;
+    return y + (lake.y - y) * blend;
   }
-  return base;
+  return y;
 }
-const rings = 52, sides = 128;
+const isIce = (x, z) => lakeDistance(x, z) < 1.04;
+const rings = 60, sides = 136;
 const positions = [], colors = [], indices = [];
 const rockColor = new THREE.Color('#46535d');
 const frostColor = new THREE.Color('#b9cbd0');
 const snowColor = new THREE.Color('#edf4f3');
+const creekIceColor = new THREE.Color('#86c4df');
 for (let ring = 0; ring <= rings; ring++) {
   const t = ring / rings;
   for (let j = 0; j < sides; j++) {
@@ -142,6 +166,17 @@ for (let ring = 0; ring <= rings; ring++) {
     if (lakeD < 1.38) {
       const blend = 1 - THREE.MathUtils.smoothstep(lakeD, 1.0, 1.38);
       color.copy(frostColor).lerp(snowColor, 0.45 + 0.55 * blend);
+    }
+    const creekD = polylineDistance(x, z, CREEK);
+    if (creekD < 1.75) {
+      if (creekD < 0.64) {
+        // icy channel at the bottom of the creek bed
+        color.copy(creekIceColor).lerp(snowColor, THREE.MathUtils.smoothstep(creekD, 0.28, 0.64));
+      } else {
+        // snowy banks fading back into the frosty island rim
+        const snowBlend = 1 - THREE.MathUtils.smoothstep(creekD, 0.64, 1.75);
+        color.copy(frostColor).lerp(snowColor, 0.55 + 0.45 * snowBlend);
+      }
     }
     const variation = 0.97 + 0.03 * Math.sin(x * 3.7 + z * 1.2) * Math.cos(z * 4.4);
     colors.push(color.r * variation, color.g * variation, color.b * variation);
@@ -357,7 +392,27 @@ const expansion = createExpansion({
   isSmallScreen: isPhoneLayout(),
 });
 
-// The ring railway, its station and the rideable little train.
+// West: Aurora Snow Hill, sled run, trails and trail lanterns (phase two).
+const phase2 = createPhase2({
+  scene,
+  surfaceHeight,
+  coast: edgeRadius,
+  obstacles,
+  materials: { snowMat, woodMat, rockMat },
+  pineBatch: pines,
+  isSmallScreen: isPhoneLayout(),
+});
+
+// Small animal easter eggs: lake penguins, a forest fox and a post-office owl.
+const animals = createAnimals({
+  scene,
+  surfaceHeight,
+  obstacles,
+  lake,
+  materials: { snowMat, woodMat, rockMat },
+});
+
+// The ring railway, its station and the rideable little train (with tunnel and trestle).
 const train = createTrain({
   scene,
   terrain: surfaceHeight,
@@ -365,6 +420,8 @@ const train = createTrain({
   obstacles,
   materials: { snowMat, woodMat, rockMat },
   isSmallScreen: isPhoneLayout(),
+  canvas: renderer.domElement,
+  onCue: type => { if (musicOn) music.whistle(type); },
 });
 
 // A sparse grove, seeded so the island is laid out consistently on every visit.
@@ -373,9 +430,10 @@ function random() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 42
 const pathSamples = [
   ...pathCurve.getPoints(48).map(point => ({ x: point.x, z: point.z })),
   ...expansion.pathSamples,
+  ...phase2.pathSamples,
 ];
-const reserved = [...holiday.reserved, ...expansion.reserved, ...train.reserved];
-const treeTarget = isPhoneLayout() ? 28 : 40;
+const reserved = [...holiday.reserved, ...expansion.reserved, ...phase2.reserved, ...train.reserved];
+const treeTarget = isPhoneLayout() ? 30 : 44;
 const scatterPoints = [];
 let placed = 0, tries = 0;
 while (placed < treeTarget && tries < 2400) {
@@ -494,17 +552,15 @@ function paintMusicButton() {
 }
 paintMusicButton();
 function armMusic() {
-  const needsMusic = event => {
-    if (!musicOn) return false;
+  const onGesture = event => {
+    if (!musicOn) return;
     const target = event.target;
-    return !(target instanceof Element && target.closest('#music-toggle'));
+    if (target instanceof Element && target.closest('#music-toggle')) return;
+    music.start();
   };
-  window.addEventListener('pointerdown', event => {
-    if (needsMusic(event)) music.start();
-  }, { capture: true, once: true });
-  window.addEventListener('keydown', event => {
-    if (needsMusic(event)) music.start();
-  }, { capture: true, once: true });
+  // Kept armed: start() is idempotent, and the music button can stop/restart it at any time.
+  window.addEventListener('pointerdown', onGesture, { capture: true });
+  window.addEventListener('keydown', onGesture, { capture: true });
 }
 armMusic();
 musicButton.addEventListener('click', () => {
@@ -525,6 +581,10 @@ let riding = false;
 let canBoard = false;
 let rideTransition = false;
 let rideToken = 0;
+let inside = null;
+let nearDoor = null;
+let currentDoor = null;
+const findDoorAt = (x, z) => DOORS.find(door => Math.hypot(x - door.x, z - door.z) < door.radius) || null;
 const character = createCharacter();
 character.group.visible = false;
 scene.add(character.group);
@@ -532,6 +592,8 @@ const touchControls = matchMedia('(any-pointer: coarse)').matches;
 const walkGuideDefault = touchControls ? '左手摇杆移动 · 右手滑动转视角' : 'WASD 移动 · 拖动看四周';
 if (touchControls) walkGuide.textContent = walkGuideDefault;
 const walk = createWalk({ camera, canvas: renderer.domElement, terrain: surfaceHeight, coast: edgeRadius, obstacles, character, onExit: () => setWalking(false) });
+const interiors = createInteriors({ camera, canvas: renderer.domElement, character, onExit: () => exitInterior() });
+const winterFx = createWinterEffects({ scene, terrain: surfaceHeight, isIce });
 
 function resetOrbit() {
   const overview = overviewConfig();
@@ -542,13 +604,22 @@ function resetOrbit() {
 function resizeCamera() {
   camera.aspect = innerWidth / innerHeight;
   const narrowView = isPhoneLayout() || camera.aspect < 0.8;
-  camera.fov = riding ? (narrowView ? 64 : 58) : walking ? (narrowView ? 68 : 60) : overviewConfig().fov;
+  camera.fov = inside ? (narrowView ? 64 : 56)
+    : riding ? (narrowView ? 64 : 58)
+      : walking ? (narrowView ? 68 : 60)
+        : overviewConfig().fov;
   camera.updateProjectionMatrix();
 }
 function paintRideButton(loading = false) {
-  if (riding) {
+  if (inside) {
+    rideButton.hidden = false;
+    rideButton.textContent = loading ? '出门中…' : '出门';
+  } else if (riding) {
     rideButton.hidden = false;
     rideButton.textContent = loading ? '下车中…' : '下车';
+  } else if (walking && nearDoor) {
+    rideButton.hidden = false;
+    rideButton.textContent = loading ? '进入中…' : `推门进入 · ${nearDoor.short}`;
   } else if (walking && canBoard) {
     rideButton.hidden = false;
     rideButton.textContent = loading ? '上车中…' : '乘坐小火车';
@@ -589,8 +660,40 @@ function boardTrain() {
     walk.setRiding(true);
     experience.classList.add('riding');
     walkModeLabel.textContent = '环岛小火车';
-    walkGuide.textContent = '沿途经过雪林邮路与月光冻湖';
+    walkGuide.textContent = touchControls ? '单指拖动转视角 · 双指缩放' : '拖动画面转视角 · 滚轮缩放';
     train.snapRideCamera(camera);
+    resizeCamera();
+  });
+}
+function enterInterior(door) {
+  if (!door) return;
+  runFade(() => {
+    currentDoor = door;
+    nearDoor = null;
+    canBoard = false;
+    inside = door.id;
+    walk.stop();
+    interiors.enter(door.id);
+    experience.classList.add('inside');
+    walkModeLabel.textContent = door.name;
+    walkGuide.textContent = touchControls ? '摇杆走动 · 拖动转视角' : 'WASD 走动 · 拖动转视角';
+    resizeCamera();
+  });
+}
+function exitInterior() {
+  if (!inside) return;
+  runFade(() => {
+    const door = currentDoor;
+    interiors.leave();
+    scene.add(character.group);
+    inside = null;
+    currentDoor = null;
+    nearDoor = null;
+    experience.classList.remove('inside');
+    walk.start();
+    if (door) walk.teleport(door.x, door.z, door.exitYaw);
+    walkModeLabel.textContent = '小邮差漫游中';
+    walkGuide.textContent = walkGuideDefault;
     resizeCamera();
   });
 }
@@ -617,7 +720,18 @@ function clearRiding() {
 }
 function setWalking(value) {
   walking = value;
-  if (!value) { cancelRideTransition(); clearRiding(); }
+  if (!value) {
+    cancelRideTransition();
+    if (inside) {
+      interiors.leave();
+      scene.add(character.group);
+      inside = null;
+      currentDoor = null;
+      nearDoor = null;
+      experience.classList.remove('inside');
+    }
+    clearRiding();
+  }
   controls.enabled = !value;
   experience.classList.toggle('walking', value);
   walkUI.hidden = !value;
@@ -631,12 +745,15 @@ function setWalking(value) {
 walkButton.addEventListener('click', () => setWalking(!walking));
 rideButton.addEventListener('click', () => {
   if (rideTransition || !walking) return;
-  if (riding) leaveTrain();
+  if (inside) exitInterior();
+  else if (riding) leaveTrain();
+  else if (nearDoor) enterInterior(nearDoor);
   else if (canBoard) boardTrain();
 });
 document.querySelector('#reset-view').addEventListener('click', () => {
   if (riding) return;
-  if (walking) walk.reset();
+  if (inside) interiors.reset();
+  else if (walking) walk.reset();
   else resetOrbit();
 });
 
@@ -645,16 +762,26 @@ resizeCamera();
 let lastPhoneLayout = isPhoneLayout();
 const clock = new THREE.Clock();
 function frame(dt, t) {
+  if (inside) {
+    interiors.update(dt, t);
+    renderer.render(interiors.scene, camera);
+    return;
+  }
   expansion.update(t);
+  animals.update(t);
   train.update(dt, t);
   if (walking) {
     if (riding) {
       train.updateRideCamera(camera, dt);
     } else {
       walk.update(dt);
+      const px = character.group.position.x;
+      const pz = character.group.position.z;
+      const door = findDoorAt(px, pz);
       const s = train.station;
-      const nextCanBoard = Math.hypot(character.group.position.x - s.ground.x, character.group.position.z - s.ground.z) < s.boardRadius;
-      if (nextCanBoard !== canBoard) {
+      const nextCanBoard = Math.hypot(px - s.ground.x, pz - s.ground.z) < s.boardRadius;
+      if ((door ? door.id : null) !== (nearDoor ? nearDoor.id : null) || nextCanBoard !== canBoard) {
+        nearDoor = door;
         canBoard = nextCanBoard;
         if (!rideTransition) paintRideButton(false);
       }
@@ -662,6 +789,7 @@ function frame(dt, t) {
   } else {
     controls.update(dt);
   }
+  winterFx.update(dt, character, walking && !riding);
   const p = waterGeometry.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = waterBase[i * 3];
@@ -688,6 +816,7 @@ function frame(dt, t) {
   }
   stars.material.opacity = 0.65 + Math.sin(t * 0.35) * 0.08;
   holiday.update(t);
+  phase2.update(t);
   renderer.render(scene, camera);
 }
 function animate() {
