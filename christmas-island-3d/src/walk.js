@@ -1,29 +1,76 @@
-// Terrain-following first-person movement. Coordinates are in the island's XZ plane.
+import * as THREE from 'three';
+
+// Terrain-following third-person movement for the little Polar Post messenger.
 export const spawn = { x: 4.1, z: 4.45, yaw: 0.69 };
 
-export function createWalk({ camera, canvas, terrain, coast, obstacles, onExit }) {
+export function createWalk({ camera, canvas, terrain, coast, obstacles, character, onExit }) {
   const pad = document.querySelector('#joystick');
   const knob = pad.firstElementChild;
   const keys = new Set();
   const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
   let active = false, moveId = null, lookId = null, lastX = 0, lastY = 0;
-  let x, z, yaw, pitch, strafe = 0, forward = 0;
+  let x, z, yaw, pitch, facing, strafe = 0, forward = 0, zoom = 1;
+  const view = new THREE.Vector3();
+  const PITCH_MIN = -0.68, PITCH_MAX = -0.06;
+
+  if (character) character.group.visible = false;
+
+  function viewDistance() {
+    return (innerWidth < 700 ? 2.85 : 3.2) * zoom;
+  }
+
+  function clearCameraDistance(tx, ty, tz, dx, dy, dz, maxDist) {
+    const steps = 18;
+    const step = maxDist / steps;
+    for (let i = 1; i <= steps; i++) {
+      const distance = step * i;
+      const px = tx + dx * distance;
+      const py = ty + dy * distance;
+      const pz = tz + dz * distance;
+      if (py < terrain(px, pz) + 0.34) return Math.max(0.8, distance - step);
+      for (const obstacle of obstacles) {
+        if (py > obstacle.top + 0.15) continue;
+        if (Math.hypot(px - obstacle.x, pz - obstacle.z) < obstacle.radius + 0.24) {
+          return Math.max(0.8, distance - step);
+        }
+      }
+    }
+    return maxDist;
+  }
 
   function applyCamera() {
-    camera.position.set(x, terrain(x, z) + 0.81, z);
-    camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    const ground = terrain(x, z);
+    if (character) {
+      character.group.position.set(x, ground, z);
+      character.group.rotation.y = facing;
+    }
+    const targetY = ground + 0.7;
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+    view.set(-Math.sin(yaw) * cp, sp, -Math.cos(yaw) * cp);
+    const distance = clearCameraDistance(x, targetY, z, -view.x, -view.y, -view.z, viewDistance());
+    camera.position.set(x, targetY, z).addScaledVector(view, -distance);
+    const floor = terrain(camera.position.x, camera.position.z) + 0.32;
+    if (camera.position.y < floor) camera.position.y = floor;
+    camera.lookAt(x, targetY + 0.03, z);
   }
+
   function reset() {
     ({ x, z, yaw } = spawn);
-    pitch = -0.07;
+    facing = yaw;
+    pitch = -0.2;
+    zoom = 1;
+    if (character) character.reset();
     applyCamera();
   }
+
   function clearInput() {
     keys.clear();
     moveId = lookId = null;
     strafe = forward = 0;
     knob.style.transform = '';
   }
+
   function joystick(event) {
     const { left, top, width, height } = pad.getBoundingClientRect();
     const dx = (event.clientX - left - width / 2) / (width * 0.35);
@@ -46,6 +93,7 @@ export function createWalk({ camera, canvas, terrain, coast, obstacles, onExit }
     knob.style.transform = '';
   }
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(event, endMove);
+
   canvas.addEventListener('pointerdown', event => {
     if (!active || lookId !== null || event.button !== 0) return;
     canvas.setPointerCapture(lookId = event.pointerId);
@@ -55,12 +103,20 @@ export function createWalk({ camera, canvas, terrain, coast, obstacles, onExit }
   canvas.addEventListener('pointermove', event => {
     if (event.pointerId !== lookId) return;
     yaw -= (event.clientX - lastX) * 0.006;
-    pitch = Math.max(-1.35, Math.min(1.35, pitch - (event.clientY - lastY) * 0.006));
+    pitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, pitch - (event.clientY - lastY) * 0.006));
     lastX = event.clientX;
     lastY = event.clientY;
   });
   function endLook(event) { if (event.pointerId === lookId) lookId = null; }
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, endLook);
+
+  canvas.addEventListener('wheel', event => {
+    if (!active) return;
+    event.preventDefault();
+    zoom = Math.min(1.35, Math.max(0.7, zoom + event.deltaY * 0.0008));
+    applyCamera();
+  }, { passive: false });
+
   window.addEventListener('keydown', event => {
     if (!active || event.altKey || event.metaKey || event.ctrlKey) return;
     if (event.code === 'Escape') { event.preventDefault(); onExit(); }
@@ -73,23 +129,46 @@ export function createWalk({ camera, canvas, terrain, coast, obstacles, onExit }
   document.addEventListener('visibilitychange', clearInput);
 
   function canWalk(nx, nz) {
-    if (Math.hypot(nx, nz) > coast(Math.atan2(nz, nx)) - 0.33) return false;
-    return !obstacles.some(o => Math.hypot(nx - o.x, nz - o.z) < o.radius + 0.11);
+    if (Math.hypot(nx, nz) > coast(Math.atan2(nz, nx)) - 0.38) return false;
+    return !obstacles.some(o => Math.hypot(nx - o.x, nz - o.z) < o.radius + 0.16);
   }
+
+  function dampAngle(current, target, lambda, dt) {
+    const delta = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+    return current + delta * (1 - Math.exp(-lambda * dt));
+  }
+
   return {
-    start() { active = true; reset(); },
-    stop() { active = false; clearInput(); },
+    start() {
+      active = true;
+      if (character) character.group.visible = true;
+      reset();
+    },
+    stop() {
+      active = false;
+      clearInput();
+      if (character) character.group.visible = false;
+    },
     reset,
     update(dt) {
       const side = strafe + Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
       const ahead = forward + Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'));
       yaw += (Number(keys.has('ArrowLeft')) - Number(keys.has('ArrowRight'))) * dt * 1.8;
-      const step = 2.1 * dt / Math.max(1, Math.hypot(side, ahead));
-      const nx = x + (side * Math.cos(yaw) - ahead * Math.sin(yaw)) * step;
-      const nz = z + (-side * Math.sin(yaw) - ahead * Math.cos(yaw)) * step;
-      if (canWalk(nx, z)) x = nx;
-      if (canWalk(x, nz)) z = nz;
+      const input = Math.hypot(side, ahead);
+      const moving = input > 0.06;
+      if (moving) {
+        const norm = Math.max(1, input);
+        const dx = (side * Math.cos(yaw) - ahead * Math.sin(yaw)) / norm;
+        const dz = (-side * Math.sin(yaw) - ahead * Math.cos(yaw)) / norm;
+        const speed = 2.1 * Math.min(1, input);
+        const nx = x + dx * speed * dt;
+        const nz = z + dz * speed * dt;
+        if (canWalk(nx, z)) x = nx;
+        if (canWalk(x, nz)) z = nz;
+        facing = dampAngle(facing, Math.atan2(-dx, -dz), 14, dt);
+      }
+      if (character) character.update(dt, moving);
       applyCamera();
-    }
+    },
   };
 }

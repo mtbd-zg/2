@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createWalk, spawn } from './walk.js';
 import { createHoliday } from './holiday.js';
+import { createCharacter } from './character.js';
 
 const obstacles = [];
 
@@ -179,7 +180,7 @@ for (let band = 0; band < 3; band++) {
 function addTree(x, z, scale = 1) {
   const y = surfaceHeight(x, z);
   if (y < -0.05) return;
-  obstacles.push({ x, z, radius: 0.29 * scale });
+  obstacles.push({ x, z, radius: 0.29 * scale, top: y + 2.12 * scale });
   const tree = new THREE.Group();
   tree.position.set(x, y, z);
   tree.scale.setScalar(scale);
@@ -207,8 +208,8 @@ function addTree(x, z, scale = 1) {
 }
 
 function addCabin(x, z, scale = 1, rotation = 0) {
-  obstacles.push({ x, z, radius: 0.92 * scale });
   const y = surfaceHeight(x, z) + 0.03;
+  obstacles.push({ x, z, radius: 0.92 * scale, top: y + 1.36 * scale });
   const cabin = new THREE.Group();
   cabin.position.set(x, y, z);
   cabin.rotation.y = rotation;
@@ -269,7 +270,7 @@ for (const cabin of cabins) addCabin(cabin.x, cabin.z, cabin.scale, cabin.rotati
 // Lighthouse at the edge: the warm beacon is a tiny promise to sailors.
 const lighthouse = new THREE.Group();
 const lighthouseX = -4.25, lighthouseZ = 2.1;
-obstacles.push({ x: lighthouseX, z: lighthouseZ, radius: 0.53 });
+obstacles.push({ x: lighthouseX, z: lighthouseZ, radius: 0.53, top: surfaceHeight(lighthouseX, lighthouseZ) + 3.93 });
 lighthouse.position.set(lighthouseX, surfaceHeight(lighthouseX, lighthouseZ) + 0.03, lighthouseZ);
 lighthouse.rotation.y = -0.35;
 const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.5, 2.65, 12), mat('#e5e8e5'));
@@ -314,6 +315,13 @@ const holiday = createHoliday({
   lighthouse: { x: lighthouseX, z: lighthouseZ, top: 3.88 },
   materials: { snowMat, woodMat, rockMat },
 });
+
+// The holiday props collide as low cylinders; give the follow camera a rough height for them.
+for (const obstacle of obstacles) {
+  if (obstacle.top === undefined) {
+    obstacle.top = surfaceHeight(obstacle.x, obstacle.z) + (obstacle.radius > 1.5 ? 5.45 : 2.2);
+  }
+}
 
 // A sparse grove, seeded so the island is laid out consistently on every visit.
 let seed = 20261224;
@@ -407,7 +415,10 @@ const walkUI = document.querySelector('.walk-ui');
 const walkButton = document.querySelector('#walk-toggle');
 const walkGuide = document.querySelector('#walk-guide');
 let walking = false;
-const walk = createWalk({ camera, canvas: renderer.domElement, terrain: surfaceHeight, coast: edgeRadius, obstacles, onExit: () => setWalking(false) });
+const character = createCharacter();
+character.group.visible = false;
+scene.add(character.group);
+const walk = createWalk({ camera, canvas: renderer.domElement, terrain: surfaceHeight, coast: edgeRadius, obstacles, character, onExit: () => setWalking(false) });
 if (matchMedia('(any-pointer: coarse)').matches) walkGuide.textContent = '左手摇杆移动 · 右手滑动转视角';
 
 function resetOrbit() {
@@ -418,7 +429,7 @@ function resetOrbit() {
 }
 function resizeCamera() {
   camera.aspect = innerWidth / innerHeight;
-  camera.fov = walking ? (isPhoneLayout() ? 75 : 65) : (isPhoneLayout() ? 52 : 38);
+  camera.fov = walking ? (isPhoneLayout() ? 68 : 60) : (isPhoneLayout() ? 52 : 38);
   camera.updateProjectionMatrix();
 }
 function setWalking(value) {
