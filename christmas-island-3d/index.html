@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#101b36" />
-  <meta name="description" content="一座飘雪的圣诞岛：巨大的圣诞树亮着星星，雪人和驯鹿守着礼物，走进冬夜里的灯火与海风。" />
+  <meta name="description" content="一座飘雪的圣诞岛：巨大的圣诞树亮着星星，雪人和驯鹿守着礼物，北边雪林藏着邮局，东边冻湖映着月光，环岛小火车可以乘坐，走进冬夜里的灯火与海风。" />
   <title>圣诞岛 · Winter in the middle of the sea</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -44,7 +44,7 @@
         <div class="eyebrow"><span class="eyebrow-line"></span>A LITTLE ISLAND, A LOT OF MAGIC</div>
         <h1>圣诞<span>岛</span></h1>
         <p class="subtitle">雪落在海的中央，灯火为晚归的人亮着。</p>
-        <p class="story-copy">广场上的圣诞树亮着星星，雪人守着雪橇，山脚下的小屋煮着热可可。也许你刚好赶上第一场雪。</p>
+        <p class="story-copy">广场上的圣诞树亮着星星，雪人守着雪橇，山脚下的小屋煮着热可可。北边的雪林里藏着一间邮局，东边的冻湖映着月光，环岛小火车缓缓驶过——也许你刚好赶上第一场雪。</p>
         <div class="story-meta"><span>冬日来信</span><span class="meta-sep">/</span><span>2026 · 12 · 24</span><span class="story-weather">❄ −6°C</span></div>
       </div>
     </section>
@@ -54,12 +54,14 @@
     <div class="controls" aria-label="场景控制">
       <button class="control-button active" id="snow-toggle" type="button" aria-pressed="true" title="切换飘雪"><span class="control-symbol">❄</span><span class="control-label">飘雪</span></button>
       <button class="control-button active" id="tree-light-toggle" type="button" aria-pressed="true" title="点亮或熄灭圣诞树灯饰"><span class="control-symbol">✦</span><span class="control-label">树灯</span></button>
+      <button class="control-button active" id="music-toggle" type="button" aria-pressed="true" title="开启或关闭圣诞音乐"><span class="control-symbol">♪</span><span class="control-label">音乐</span></button>
       <button class="control-button active" id="spin-toggle" type="button" aria-pressed="true" title="切换自动环绕"><span class="control-symbol">◌</span><span class="control-label">环绕</span></button>
       <button class="control-button" id="reset-view" type="button" title="回到初始视角"><span class="control-symbol">↺</span><span class="control-label">归位</span></button>
     </div>
 
     <div class="walk-ui" hidden>
-      <p class="walk-guide"><span>小邮差漫游中</span><span id="walk-guide">WASD 移动 · 拖动看四周</span></p>
+      <p class="walk-guide"><span id="walk-mode-label">小邮差漫游中</span><span id="walk-guide">WASD 移动 · 拖动看四周</span></p>
+      <button type="button" id="ride-toggle" class="ride-toggle" hidden>乘坐小火车</button>
       <div id="joystick" class="joystick" aria-hidden="true"><span></span></div>
     </div>
     <button type="button" id="walk-toggle" class="walk-toggle" aria-pressed="false">登岛漫游</button>
@@ -69,6 +71,7 @@
       <span class="bottom-center">✧ &nbsp; Merry Christmas &nbsp; ✧</span>
       <span class="credit">一座想象中的冬日小岛</span>
     </footer>
+    <div id="scene-fade" class="scene-fade" aria-hidden="true"></div>
     <div id="loading" class="loading"><span class="loader-star">✧</span><span>正在点亮小岛…</span></div>
     <noscript>这个小岛需要启用 JavaScript 才能出现。</noscript>
   </main>
