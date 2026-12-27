@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FOX } from './phase2-config.js';
 
 // The two new districts from the expansion blueprint:
 //   B · Snow Forest Postal Road (north): pine forest, lantern path, post office, letter box.
@@ -562,6 +563,7 @@ export function createExpansion({ scene, surfaceHeight, obstacles, materials, pi
       || y < -0.07
       || Math.hypot(x - north.x, z - north.z) < 2.0
       || Math.hypot(x - mailbox.x, z - mailbox.z) < 1.15
+      || Math.hypot(x - FOX.x, z - FOX.z) < 1.05
       || nearPath(x, z, 0.92)
       || reserved.some(([rx, rz, rr]) => Math.hypot(x - rx, z - rz) < rr + 0.2)
       || postOfficeReserve.some(([rx, rz, rr]) => Math.hypot(x - rx, z - rz) < rr);
