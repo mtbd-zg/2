@@ -842,3 +842,4 @@ addEventListener('resize', () => {
 
 animate();
 loading.hidden = true;
+
