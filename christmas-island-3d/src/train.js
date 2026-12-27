@@ -1,11 +1,13 @@
 import * as THREE from 'three';
+import { TRESTLE, TUNNEL } from './phase2-config.js';
 
 const wrap01 = value => ((value % 1) + 1) % 1;
 
 // A little Christmas train that runs a full loop along the coast, with a station
 // near the village. The track, train and steam are all lightweight: sleepers are
 // instanced, the rails are two tubes, and the whole train is only three small groups.
-export function createTrain({ scene, terrain, coast, obstacles, materials, isSmallScreen = false }) {
+export function createTrain({ scene, terrain, coast, obstacles, materials, isSmallScreen = false, canvas = null, onCue = null }) {
+  const cue = typeof onCue === 'function' ? onCue : () => {};
   const { snowMat, woodMat } = materials;
   const STATION_ANGLE = 1.0;
   const TRACK_INSET = 1.32;
@@ -15,12 +17,23 @@ export function createTrain({ scene, terrain, coast, obstacles, materials, isSma
   // ---- Track centre line: a smooth loop that follows the island's real coastline -------------
   const SAMPLE_COUNT = 150;
   const raw = [];
+  // The bridge deck must stay at bank height, ignoring the creek carved below it.
+  let bankYSum = 0;
+  for (const da of [-0.16, 0.16]) {
+    const a = TRESTLE.angle + da;
+    const r = coast(a) - TRACK_INSET;
+    bankYSum += terrain(Math.cos(a) * r, Math.sin(a) * r) + 0.16;
+  }
+  const bridgeY = bankYSum / 2;
   for (let i = 0; i < SAMPLE_COUNT; i++) {
     const angle = STATION_ANGLE + (i / SAMPLE_COUNT) * Math.PI * 2;
     const radius = coast(angle) - TRACK_INSET;
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
-    raw.push({ x, z, y: terrain(x, z) + 0.16 });
+    let y = terrain(x, z) + 0.16;
+    const delta = Math.atan2(Math.sin(angle - TRESTLE.angle), Math.cos(angle - TRESTLE.angle));
+    if (Math.abs(delta) < TRESTLE.half + 0.025) y = bridgeY;
+    raw.push({ x, z, y });
   }
   for (let pass = 0; pass < 2; pass++) {
     const smoothed = raw.map((point, index) => {
@@ -268,6 +281,173 @@ export function createTrain({ scene, terrain, coast, obstacles, materials, isSma
     scene.add(rail);
   }
 
+  // ---- Trestle over the frozen creek + snow tunnel over the northern track ------------------
+  function findUForAngle(angle) {
+    const r = coast(angle) - TRACK_INSET;
+    const tx = Math.cos(angle) * r, tz = Math.sin(angle) * r;
+    let best = 0, bestD = Infinity;
+    for (let i = 0; i <= 480; i++) {
+      const u = i / 480;
+      const p = curve.getPointAt(u);
+      const d = (p.x - tx) * (p.x - tx) + (p.z - tz) * (p.z - tz);
+      if (d < bestD) { bestD = d; best = u; }
+    }
+    return best;
+  }
+  function ribbonAlongTrack(u0, u1, segments, halfWidth, yOffset, material) {
+    const positions = [], indices = [];
+    for (let i = 0; i <= segments; i++) {
+      const u = u0 + (u1 - u0) * (i / segments);
+      const p = curve.getPointAt(u);
+      const t = curve.getTangentAt(u);
+      const nx = -t.z, nz = t.x;
+      const len = Math.hypot(nx, nz) || 1;
+      for (const side of [-1, 1]) {
+        positions.push(p.x + nx / len * halfWidth * side, p.y + yOffset, p.z + nz / len * halfWidth * side);
+      }
+    }
+    for (let i = 0; i < segments; i++) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      indices.push(a, c, b, b, c, d);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  }
+
+  const uTrestleStart = findUForAngle(TRESTLE.angle - TRESTLE.half);
+  const uTrestleEnd = findUForAngle(TRESTLE.angle + TRESTLE.half);
+  const bridgeWood = new THREE.MeshStandardMaterial({ color: '#7c5539', roughness: 0.86, side: THREE.DoubleSide });
+  const bridgeWoodDark = new THREE.MeshStandardMaterial({ color: '#503524', roughness: 0.9 });
+  ribbonAlongTrack(uTrestleStart, uTrestleEnd, 14, 0.57, -0.095, bridgeWood);
+  // little timber trestle bents under the deck
+  {
+    const bentCount = 4;
+    const bentFoot = 0.5;
+    for (let b = 0; b < bentCount; b++) {
+      const u = uTrestleStart + (uTrestleEnd - uTrestleStart) * ((b + 0.55) / (bentCount + 0.1));
+      const p = curve.getPointAt(u);
+      const t = curve.getTangentAt(u).setY(0).normalize();
+      const nx = -t.z, nz = t.x;
+      const yaw = Math.atan2(-t.x, -t.z);
+      const topY = p.y - 0.115;
+      const bent = new THREE.Group();
+      bent.position.set(p.x, 0, p.z);
+      bent.rotation.y = yaw;
+      scene.add(bent);
+      const footL = terrain(p.x + nx * bentFoot, p.z + nz * bentFoot);
+      const footR = terrain(p.x - nx * bentFoot, p.z - nz * bentFoot);
+      for (const [side, footY] of [[1, footL], [-1, footR]]) {
+        const height = Math.max(0.18, topY - footY);
+        box(bent, 0.085, height, 0.085, bridgeWoodDark, side * bentFoot, footY + height / 2, 0);
+        box(bent, 0.13, 0.06, 0.13, snowMat, side * bentFoot, footY + height + 0.02, 0, false);
+      }
+      box(bent, 1.25, 0.095, 0.13, bridgeWoodDark, 0, topY - 0.045, 0);
+      const midY = (topY + Math.min(footL, footR)) / 2;
+      const braceA = box(bent, 1.02, 0.045, 0.06, bridgeWood, 0, midY, 0.045, false);
+      braceA.rotation.z = 0.62;
+      const braceB = box(bent, 1.02, 0.045, 0.06, bridgeWood, 0, midY, -0.045, false);
+      braceB.rotation.z = -0.62;
+    }
+  }
+
+  // snow tunnel: a hollow, snowy rock vault over the north-west arc of the loop
+  const uTunnelStart = findUForAngle(TUNNEL.angle - TUNNEL.half);
+  const uTunnelEnd = findUForAngle(TUNNEL.angle + TUNNEL.half);
+  {
+    const tunnelSegments = 22;
+    const archSegments = 10;
+    const halfW = 1.74, archH = 2.36, baseLift = -0.14;
+    const positions = [], colors = [], indices = [];
+    const rockColor = new THREE.Color('#465562');
+    const midColor = new THREE.Color('#8a98a2');
+    const snowTone = new THREE.Color('#eef5f5');
+    const tint = new THREE.Color();
+    const frames = [];
+    for (let i = 0; i <= tunnelSegments; i++) {
+      const u = uTunnelStart + (uTunnelEnd - uTunnelStart) * (i / tunnelSegments);
+      const p = curve.getPointAt(u);
+      const t = curve.getTangentAt(u).setY(0).normalize();
+      const n = new THREE.Vector3(-t.z, 0, t.x);
+      frames.push({ p, t, n });
+      for (let k = 0; k <= archSegments; k++) {
+        const theta = Math.PI * (1 - k / archSegments);
+        const ox = Math.cos(theta) * halfW;
+        const oy = Math.sin(theta) * archH;
+        positions.push(p.x + n.x * ox, p.y + baseLift + oy, p.z + n.z * ox);
+        const h = oy / archH;
+        if (h > 0.74) tint.copy(midColor).lerp(snowTone, THREE.MathUtils.smoothstep(h, 0.74, 0.98));
+        else tint.copy(rockColor).lerp(midColor, THREE.MathUtils.smoothstep(h, 0.05, 0.74));
+        const shade = 0.93 + 0.07 * Math.sin(i * 1.3 + k * 0.7);
+        colors.push(tint.r * shade, tint.g * shade, tint.b * shade);
+      }
+    }
+    const row = archSegments + 1;
+    for (let i = 0; i < tunnelSegments; i++) {
+      for (let k = 0; k < archSegments; k++) {
+        const a = i * row + k, b = a + 1, c = a + row, d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    const tunnelGeometry = new THREE.BufferGeometry();
+    tunnelGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    tunnelGeometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    tunnelGeometry.setIndex(indices);
+    tunnelGeometry.computeVertexNormals();
+    const tunnelMesh = new THREE.Mesh(tunnelGeometry, new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.94, metalness: 0.02, side: THREE.DoubleSide,
+    }));
+    tunnelMesh.receiveShadow = true;
+    scene.add(tunnelMesh);
+
+    const portalMat = new THREE.MeshStandardMaterial({ color: '#cbc2af', roughness: 0.84 });
+    const tunnelLampMat = new THREE.MeshStandardMaterial({ color: '#ffe3a5', emissive: '#ffb34d', emissiveIntensity: 2.6, roughness: 0.3 });
+    for (const which of [0, tunnelSegments]) {
+      const f = frames[which];
+      const pts = [];
+      for (let k = 0; k <= archSegments; k++) {
+        const theta = Math.PI * (1 - k / archSegments);
+        pts.push(new THREE.Vector3(
+          f.p.x + f.n.x * Math.cos(theta) * (halfW + 0.04),
+          f.p.y + baseLift + Math.sin(theta) * (archH + 0.03),
+          f.p.z + f.n.z * Math.cos(theta) * (halfW + 0.04),
+        ));
+      }
+      const ring = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 26, 0.11, 6, false),
+        portalMat,
+      );
+      ring.castShadow = true;
+      scene.add(ring);
+      for (const side of [-1, 1]) {
+        const lx = f.p.x + f.n.x * (halfW * 0.86) * side;
+        const lz = f.p.z + f.n.z * (halfW * 0.86) * side;
+        const ly = f.p.y + baseLift + 0.72;
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), tunnelLampMat);
+        bulb.position.set(lx, ly, lz);
+        scene.add(bulb);
+        halo(scene, lx, ly, lz, 1.0, 0.32, '#ffc47d');
+      }
+    }
+    // keep walkers and the orbiting ride camera out of the solid rock sides
+    for (const frac of [0.2, 0.5, 0.8]) {
+      const f = frames[Math.round(frac * tunnelSegments)];
+      for (const side of [-1, 1]) {
+        obstacles.push({
+          x: f.p.x + f.n.x * 1.6 * side,
+          z: f.p.z + f.n.z * 1.6 * side,
+          radius: 0.32,
+          top: f.p.y + 2.0,
+        });
+      }
+    }
+  }
+
   // ---- Train materials ------------------------------------------------------------------------
   const engineRed = new THREE.MeshStandardMaterial({ color: '#ad2f37', roughness: 0.48, metalness: 0.2 });
   const engineDark = new THREE.MeshStandardMaterial({ color: '#1d232c', roughness: 0.46, metalness: 0.4 });
@@ -275,6 +455,9 @@ export function createTrain({ scene, terrain, coast, obstacles, materials, isSma
   const coachGreen = new THREE.MeshStandardMaterial({ color: '#2c5847', roughness: 0.56, metalness: 0.12 });
   const coachRed = new THREE.MeshStandardMaterial({ color: '#7d3138', roughness: 0.58, metalness: 0.12 });
   const windowMat = new THREE.MeshStandardMaterial({ color: '#ffd997', emissive: '#ffb357', emissiveIntensity: 2.7, roughness: 0.28 });
+  const passengerSkin = new THREE.MeshStandardMaterial({ color: '#f0c9a5', roughness: 0.82 });
+  const passengerRed = new THREE.MeshStandardMaterial({ color: '#b3313a', roughness: 0.82 });
+  const passengerGreen = new THREE.MeshStandardMaterial({ color: '#2f5f4c', roughness: 0.84 });
   const wheelMat = new THREE.MeshStandardMaterial({ color: '#20262f', roughness: 0.5, metalness: 0.45 });
   const wheelGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.06, 14);
   wheelGeo.rotateZ(Math.PI / 2);
@@ -365,7 +548,7 @@ export function createTrain({ scene, terrain, coast, obstacles, materials, isSma
   engine.add(bell);
 
   // Carriages: one forest green, one deep red, both with warm windows.
-  function buildCarriage(bodyMat, withGift) {
+  function buildCarriage(bodyMat, withGift, passengers = []) {
     const car = new THREE.Group();
     scene.add(car);
     addWheels(car, [-0.3, 0.3]);
@@ -383,6 +566,18 @@ export function createTrain({ scene, terrain, coast, obstacles, materials, isSma
     }
     box(car, 0.1, 0.06, 0.2, engineDark, 0, 0.27, -0.6, false);
     box(car, 0.1, 0.06, 0.2, engineDark, 0, 0.27, 0.6, false);
+    // tiny passengers peeking through the warm carriage windows
+    for (const p of passengers) {
+      const px = p.side * 0.286;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.047, 10, 8), passengerSkin);
+      head.position.set(px, 0.57, p.z);
+      car.add(head);
+      const hat = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), p.hat);
+      hat.position.set(px, 0.605, p.z);
+      hat.scale.y = 0.85;
+      car.add(hat);
+      box(car, 0.026, 0.075, 0.135, p.coat, px, 0.515, p.z, false);
+    }
     if (withGift) {
       box(car, 0.22, 0.16, 0.22, engineRed, 0.05, 0.93, 0.18);
       box(car, 0.23, 0.03, 0.03, brass, 0.05, 0.94, 0.18, false);
@@ -390,8 +585,13 @@ export function createTrain({ scene, terrain, coast, obstacles, materials, isSma
     }
     return car;
   }
-  const carOne = buildCarriage(coachGreen, false);
-  const carTwo = buildCarriage(coachRed, true);
+  const carOne = buildCarriage(coachGreen, false, [
+    { side: -1, z: -0.32, hat: passengerRed, coat: passengerGreen },
+    { side: 1, z: 0.32, hat: passengerGreen, coat: passengerRed },
+  ]);
+  const carTwo = buildCarriage(coachRed, true, [
+    { side: 1, z: -0.32, hat: passengerRed, coat: passengerGreen },
+  ]);
 
   // ---- Motion state ----------------------------------------------------------------------------
   const offsets = [0, 1.24, 2.4];
@@ -448,55 +648,129 @@ export function createTrain({ scene, terrain, coast, obstacles, materials, isSma
     smokePositions[index * 3 + 2] = smokeProbe.z + (Math.random() - 0.5) * 0.04;
   }
 
-  // ---- Ride camera -----------------------------------------------------------------------------
+  // ---- Ride camera + drag look ---------------------------------------------------------------
   const rideDesiredPos = new THREE.Vector3();
   const rideDesiredTarget = new THREE.Vector3();
   const rideTarget = new THREE.Vector3();
-  const ridePos = new THREE.Vector3();
+  let orbitYaw = 0, orbitPitch = 0, rideZoom = 1;
+  const pointers = new Map();
+  let pinchDistance = 0;
+  const LAKE_LOOP_U = 0.855; // the frozen lake sits on the east arc of the loop
 
+  function resetOrbit() {
+    orbitYaw = 0;
+    orbitPitch = 0;
+    rideZoom = 1;
+    pointers.clear();
+    pinchDistance = 0;
+  }
   function currentFrame() {
     const p = curve.getPointAt(state.u);
     const t = curve.getTangentAt(state.u).normalize();
     return { p, t };
   }
-
-  function snapRideCamera(camera) {
+  function computeRideView() {
     const { p, t } = currentFrame();
     const rootY = p.y + 0.012;
     const radialX = p.x, radialZ = p.z;
     const radialLength = Math.hypot(radialX, radialZ) || 1;
-    ridePos.set(
-      p.x - t.x * 6.4 + radialX / radialLength * 0.9,
-      rootY + 3.15,
-      p.z - t.z * 6.4 + radialZ / radialLength * 0.9,
+    rideDesiredTarget.set(
+      p.x + t.x * 1.15 - radialX / radialLength * 0.18,
+      rootY + 1.1,
+      p.z + t.z * 1.15 - radialZ / radialLength * 0.18,
     );
-    rideTarget.set(
-      p.x + t.x * 3.0 - radialX / radialLength * 0.45,
-      rootY + 1.45,
-      p.z + t.z * 3.0 - radialZ / radialLength * 0.45,
-    );
-    camera.position.copy(ridePos);
+    const bx0 = -t.x * 6.9 + radialX / radialLength * 0.95;
+    const bz0 = -t.z * 6.9 + radialZ / radialLength * 0.95;
+    const ca = Math.cos(orbitYaw), sa = Math.sin(orbitYaw);
+    const bx = (bx0 * ca + bz0 * sa) * rideZoom;
+    const bz = (-bx0 * sa + bz0 * ca) * rideZoom;
+    const lift = Math.max(0.55, 2.18 * rideZoom + orbitPitch);
+    rideDesiredPos.set(rideDesiredTarget.x + bx, rideDesiredTarget.y + lift, rideDesiredTarget.z + bz);
+    // pull the camera in when the view ray would enter terrain, a tree or a building
+    const ox = rideDesiredPos.x - rideDesiredTarget.x;
+    const oy = rideDesiredPos.y - rideDesiredTarget.y;
+    const oz = rideDesiredPos.z - rideDesiredTarget.z;
+    let frac = 1;
+    const steps = 22;
+    for (let i = 1; i <= steps; i++) {
+      const f = i / steps;
+      const px = rideDesiredTarget.x + ox * f;
+      const py = rideDesiredTarget.y + oy * f;
+      const pz = rideDesiredTarget.z + oz * f;
+      let hit = py < terrain(px, pz) + 0.45;
+      if (!hit) {
+        for (const obstacle of obstacles) {
+          if (py > obstacle.top + 0.2) continue;
+          if (Math.hypot(px - obstacle.x, pz - obstacle.z) < obstacle.radius + 0.26) { hit = true; break; }
+        }
+      }
+      if (hit) { frac = Math.max(0.22, (i - 1) / steps); break; }
+    }
+    if (frac < 1) {
+      rideDesiredPos.set(
+        rideDesiredTarget.x + ox * frac,
+        rideDesiredTarget.y + oy * frac,
+        rideDesiredTarget.z + oz * frac,
+      );
+      const floor = terrain(rideDesiredPos.x, rideDesiredPos.z) + 0.45;
+      if (rideDesiredPos.y < floor) rideDesiredPos.y = floor;
+    }
+  }
+  function snapRideCamera(camera) {
+    resetOrbit();
+    computeRideView();
+    rideTarget.copy(rideDesiredTarget);
+    camera.position.copy(rideDesiredPos);
+    camera.lookAt(rideTarget);
+  }
+  function updateRideCamera(camera, dt) {
+    computeRideView();
+    camera.position.lerp(rideDesiredPos, 1 - Math.exp(-dt * 4.2));
+    rideTarget.lerp(rideDesiredTarget, 1 - Math.exp(-dt * 5.0));
     camera.lookAt(rideTarget);
   }
 
-  function updateRideCamera(camera, dt) {
-    const { p, t } = currentFrame();
-    const rootY = p.y + 0.012;
-    const radialX = p.x, radialZ = p.z;
-    const radialLength = Math.hypot(radialX, radialZ) || 1;
-    rideDesiredPos.set(
-      p.x - t.x * 6.4 + radialX / radialLength * 0.9,
-      rootY + 3.15 + Math.sin(performance.now() * 0.0011) * 0.035,
-      p.z - t.z * 6.4 + radialZ / radialLength * 0.9,
-    );
-    rideDesiredTarget.set(
-      p.x + t.x * 3.0 - radialX / radialLength * 0.45,
-      rootY + 1.45,
-      p.z + t.z * 3.0 - radialZ / radialLength * 0.45,
-    );
-    camera.position.lerp(rideDesiredPos, 1 - Math.exp(-dt * 2.8));
-    rideTarget.lerp(rideDesiredTarget, 1 - Math.exp(-dt * 3.4));
-    camera.lookAt(rideTarget);
+  // Drag (touch or mouse) to look around the train; pinch / wheel to zoom.
+  if (canvas) {
+    canvas.addEventListener('pointerdown', event => {
+      if (!riding) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      try { canvas.setPointerCapture(event.pointerId); } catch (error) { /* ignore */ }
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinchDistance = Math.hypot(a.x - b.x, a.y - b.y);
+      }
+    });
+    canvas.addEventListener('pointermove', event => {
+      const pointer = pointers.get(event.pointerId);
+      if (!pointer || !riding) return;
+      const dx = event.clientX - pointer.x;
+      const dy = event.clientY - pointer.y;
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      if (pointers.size === 1) {
+        orbitYaw -= dx * 0.006;
+        orbitPitch = Math.max(-1.0, Math.min(2.3, orbitPitch - dy * 0.0048));
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinchDistance > 0 && dist > 0) {
+          rideZoom = Math.max(0.72, Math.min(1.5, rideZoom * (pinchDistance / dist)));
+        }
+        pinchDistance = dist;
+      }
+    });
+    const releasePointer = event => {
+      pointers.delete(event.pointerId);
+      if (pointers.size < 2) pinchDistance = 0;
+    };
+    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(name, releasePointer);
+    canvas.addEventListener('wheel', event => {
+      if (!riding) return;
+      event.preventDefault();
+      rideZoom = Math.max(0.72, Math.min(1.5, rideZoom + event.deltaY * 0.0008));
+    }, { passive: false });
   }
 
   // ---- Per-frame update ------------------------------------------------------------------------
@@ -507,11 +781,16 @@ export function createTrain({ scene, terrain, coast, obstacles, materials, isSma
         state.stopped = false;
         state.u = 0.0002;
         state.speed = 0.1;
+        cue('depart');
       }
     }
     if (!state.stopped) {
       const distance = wrap01(1 - state.u) * trackLength;
-      let target = cruise * Math.min(1, Math.max(0.16, distance / 3.4));
+      // ease off the throttle while gliding past the frozen lake
+      const around = state.u * Math.PI * 2;
+      const lakeDelta = Math.abs(Math.atan2(Math.sin(around - LAKE_LOOP_U * Math.PI * 2), Math.cos(around - LAKE_LOOP_U * Math.PI * 2)));
+      const lakeEase = 1 - 0.34 * (1 - THREE.MathUtils.smoothstep(lakeDelta, 0.18, 0.55));
+      let target = cruise * lakeEase * Math.min(1, Math.max(0.16, distance / 3.4));
       if (distance < 0.1) target = Math.min(target, 0.35);
       state.speed += (target - state.speed) * Math.min(1, dt * 2.0);
       const step = state.speed * dt / trackLength;
@@ -520,6 +799,7 @@ export function createTrain({ scene, terrain, coast, obstacles, materials, isSma
         state.speed = 0;
         state.stopped = true;
         state.dwell = stationDwell;
+        cue('arrive');
       } else {
         state.u = wrap01(state.u + step);
       }
@@ -560,6 +840,11 @@ export function createTrain({ scene, terrain, coast, obstacles, materials, isSma
     snapRideCamera,
     setRiding(value) {
       riding = value;
+      if (value) resetOrbit();
+      else {
+        pointers.clear();
+        pinchDistance = 0;
+      }
       if (value && state.stopped) state.dwell = Math.min(state.dwell, 1.0);
     },
     get riding() { return riding; },
