@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#101b36" />
+  <meta name="description" content="一座飘雪的圣诞岛。拖动视角，走进冬夜里的灯火与海风。" />
+  <title>圣诞岛 · Winter in the middle of the sea</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./src/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main class="experience">
+    <div id="scene" class="scene" aria-label="可交互的雪夜圣诞岛3D场景"></div>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <a class="brand" href="#home" aria-label="圣诞岛首页">
+        <span class="brand-mark">✦</span>
+        <span>POLAR <i>POST</i></span>
+      </a>
+      <div class="top-note"><span class="live-dot"></span> 北纬 66° · 冬至夜</div>
+      <a class="github-link" href="https://github.com/mtbd-zg/christmas-island-3d" target="_blank" rel="noreferrer">一个冬夜的小岛 <span>↗</span></a>
+    </header>
+
+    <section class="hero" id="home">
+      <div class="eyebrow"><span class="eyebrow-line"></span> A LITTLE ISLAND, A LOT OF MAGIC</div>
+      <h1>圣诞<span>岛</span></h1>
+      <p class="subtitle">雪落在海的中央，灯火为晚归的人亮着。</p>
+      <div class="hero-meta"><span>冬日来信</span><span class="meta-sep">/</span><span>2026 · 12 · 24</span></div>
+    </section>
+
+    <div class="scene-hint"><span class="mouse-icon"><i></i></span><span id="gesture-hint">拖动探索 · 滚轮缩放</span></div>
+
+    <aside class="island-card">
+      <div class="card-kicker">THE NORTH STAR ISLAND</div>
+      <h2>今夜，岛上有光。</h2>
+      <p>远处的灯塔替星星守夜，山脚下的小屋煮着热可可。也许你刚好赶上第一场雪。</p>
+      <div class="card-footer"><span class="weather-icon">❄</span><span>正在飘雪</span><span class="footer-spacer"></span><span>−6°C</span></div>
+    </aside>
+
+    <div class="controls" aria-label="场景控制">
+      <button class="control-button active" id="snow-toggle" type="button" aria-pressed="true" title="切换飘雪"><span class="control-symbol">❄</span><span class="control-label">飘雪</span></button>
+      <button class="control-button active" id="spin-toggle" type="button" aria-pressed="true" title="切换自动环绕"><span class="control-symbol">◌</span><span class="control-label">环绕</span></button>
+      <button class="control-button" id="reset-view" type="button" title="回到初始视角"><span class="control-symbol">↺</span><span class="control-label">归位</span></button>
+    </div>
+
+    <div class="walk-ui" hidden>
+      <p class="walk-guide"><span>漫游中</span><span id="walk-guide">WASD 移动 · 拖动看四周</span></p>
+      <div id="joystick" class="joystick" aria-hidden="true"><span></span></div>
+    </div>
+    <button type="button" id="walk-toggle" class="walk-toggle" aria-pressed="false">登岛漫游</button>
+
+    <footer class="bottom-bar">
+      <span>MADE FOR THE QUIET MOMENTS</span>
+      <span class="bottom-center">✧ &nbsp; Merry Christmas &nbsp; ✧</span>
+      <span class="credit">一座想象中的冬日小岛</span>
+    </footer>
+    <div id="loading" class="loading"><span class="loader-star">✧</span><span>正在点亮小岛…</span></div>
+    <noscript>这个小岛需要启用 JavaScript 才能出现。</noscript>
+  </main>
+  <script type="module">
+    import('./src/main.js').catch(error => {
+      console.error(error);
+      const loader = document.querySelector('#loading');
+      loader.classList.add('module-error');
+      loader.lastElementChild.textContent = '无法打开 3D 场景，请检查网络或换用支持 WebGL 2 的浏览器。';
+    });
+  </script>
+</body>
+</html>
