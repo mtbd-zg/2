@@ -3,7 +3,15 @@ import * as THREE from 'three';
 // Terrain-following third-person movement for the little Polar Post messenger.
 export const spawn = { x: 4.1, z: 4.45, yaw: 1.35 };
 
-export function createWalk({ camera, canvas, terrain, coast, obstacles, character, onExit }) {
+export function createWalk({
+  camera, canvas, terrain, coast, obstacles, character, onExit,
+  spawnPoint = spawn,
+  distance = () => (innerWidth < 700 ? 2.85 : 3.2),
+  inside = null,
+  cameraInside = null,
+  minCameraDistance = 0.8,
+}) {
+  const baseDistance = typeof distance === 'function' ? distance : () => distance;
   const pad = document.querySelector('#joystick');
   const knob = pad.firstElementChild;
   const keys = new Set();
@@ -16,7 +24,7 @@ export function createWalk({ camera, canvas, terrain, coast, obstacles, characte
   if (character) character.group.visible = false;
 
   function viewDistance() {
-    return (innerWidth < 700 ? 2.85 : 3.2) * zoom;
+    return baseDistance() * zoom;
   }
 
   function clearCameraDistance(tx, ty, tz, dx, dy, dz, maxDist) {
@@ -27,11 +35,12 @@ export function createWalk({ camera, canvas, terrain, coast, obstacles, characte
       const px = tx + dx * distance;
       const py = ty + dy * distance;
       const pz = tz + dz * distance;
-      if (py < terrain(px, pz) + 0.34) return Math.max(0.8, distance - step);
+      if (py < terrain(px, pz) + 0.34) return Math.max(minCameraDistance, distance - step);
+      if (cameraInside && !cameraInside(px, pz)) return Math.max(minCameraDistance, distance - step);
       for (const obstacle of obstacles) {
         if (py > obstacle.top + 0.15) continue;
         if (Math.hypot(px - obstacle.x, pz - obstacle.z) < obstacle.radius + 0.24) {
-          return Math.max(0.8, distance - step);
+          return Math.max(minCameraDistance, distance - step);
         }
       }
     }
@@ -56,7 +65,9 @@ export function createWalk({ camera, canvas, terrain, coast, obstacles, characte
   }
 
   function reset() {
-    ({ x, z, yaw } = spawn);
+    x = spawnPoint.x;
+    z = spawnPoint.z;
+    yaw = spawnPoint.yaw;
     facing = yaw;
     pitch = -0.2;
     zoom = 1;
@@ -92,7 +103,8 @@ export function createWalk({ camera, canvas, terrain, coast, obstacles, characte
   }
   pad.addEventListener('pointerdown', event => {
     if (!active || riding || moveId !== null) return;
-    pad.setPointerCapture(moveId = event.pointerId);
+    moveId = event.pointerId;
+    try { pad.setPointerCapture(event.pointerId); } catch (error) { /* synthetic pointers have no capture */ }
     joystick(event);
   });
   pad.addEventListener('pointermove', event => { if (event.pointerId === moveId) joystick(event); });
@@ -106,7 +118,8 @@ export function createWalk({ camera, canvas, terrain, coast, obstacles, characte
 
   canvas.addEventListener('pointerdown', event => {
     if (!active || riding || lookId !== null || event.button !== 0) return;
-    canvas.setPointerCapture(lookId = event.pointerId);
+    lookId = event.pointerId;
+    try { canvas.setPointerCapture(event.pointerId); } catch (error) { /* synthetic pointers have no capture */ }
     lastX = event.clientX;
     lastY = event.clientY;
   });
@@ -143,7 +156,11 @@ export function createWalk({ camera, canvas, terrain, coast, obstacles, characte
   document.addEventListener('visibilitychange', clearInput);
 
   function canWalk(nx, nz) {
-    if (Math.hypot(nx, nz) > coast(Math.atan2(nz, nx)) - 0.38) return false;
+    if (inside) {
+      if (!inside(nx, nz)) return false;
+    } else if (Math.hypot(nx, nz) > coast(Math.atan2(nz, nx)) - 0.38) {
+      return false;
+    }
     return !obstacles.some(o => Math.hypot(nx - o.x, nz - o.z) < o.radius + 0.16);
   }
 

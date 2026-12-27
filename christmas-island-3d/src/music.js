@@ -5,13 +5,15 @@ export function createMusic() {
   const BPM = 104;
   const BEAT = 60 / BPM;
   const LOOP_BEATS = 68;
+  const LOOKAHEAD = 1.6;
   const AudioCtx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
   let ctx = null;
   let master = null;
-  let timer = null;
   let noiseBuffer = null;
+  let sessionGain = null;
+  let timer = null;
+  let suspendTimer = null;
   let on = true;
-  let started = false;
   let nextBeatTime = 0;
   let beatCursor = 0;
 
@@ -61,7 +63,7 @@ export function createMusic() {
     if (ctx) return true;
     ctx = new AudioCtx();
     master = ctx.createGain();
-    master.gain.value = 0;
+    master.gain.value = 0.9;
     const compressor = ctx.createDynamicsCompressor();
     compressor.threshold.value = -16;
     compressor.knee.value = 18;
@@ -71,7 +73,7 @@ export function createMusic() {
     master.connect(compressor);
     compressor.connect(ctx.destination);
 
-    // A short noise burst for sleigh bells.
+    // A short noise burst for sleigh bells and breathy whistle texture.
     const length = Math.floor(ctx.sampleRate * 0.22);
     noiseBuffer = ctx.createBuffer(1, length, ctx.sampleRate);
     const data = noiseBuffer.getChannelData(0);
@@ -83,6 +85,7 @@ export function createMusic() {
   }
 
   function tone(time, frequency, duration, gain, type = 'sine', attack = 0.012) {
+    if (!sessionGain) return;
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
     osc.type = type;
@@ -91,7 +94,7 @@ export function createMusic() {
     env.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), time + attack);
     env.gain.exponentialRampToValueAtTime(0.0001, time + Math.max(attack + 0.05, duration));
     osc.connect(env);
-    env.connect(master);
+    env.connect(sessionGain);
     osc.start(time);
     osc.stop(time + Math.max(attack + 0.08, duration) + 0.05);
   }
@@ -119,7 +122,7 @@ export function createMusic() {
   }
 
   function playJingle(time, gain = 0.014) {
-    if (!noiseBuffer) return;
+    if (!noiseBuffer || !sessionGain) return;
     const source = ctx.createBufferSource();
     source.buffer = noiseBuffer;
     const filter = ctx.createBiquadFilter();
@@ -132,7 +135,7 @@ export function createMusic() {
     env.gain.exponentialRampToValueAtTime(0.0001, time + 0.16);
     source.connect(filter);
     filter.connect(env);
-    env.connect(master);
+    env.connect(sessionGain);
     source.start(time);
     source.stop(time + 0.2);
   }
@@ -162,13 +165,16 @@ export function createMusic() {
   }
 
   function scheduler() {
-    if (!ctx || !started || ctx.state !== 'running') return;
-    if (nextBeatTime < ctx.currentTime - 0.4) {
-      nextBeatTime = ctx.currentTime + 0.08;
-      beatCursor = 0;
+    if (!sessionGain || !ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    if (nextBeatTime < now - 0.35) {
+      // We fell behind (timers were throttled): skip ahead instead of restarting the loop.
+      const missed = Math.ceil((now - nextBeatTime) / BEAT);
+      beatCursor += missed;
+      nextBeatTime += missed * BEAT;
     }
     let guard = 0;
-    while (nextBeatTime < ctx.currentTime + 0.28 && guard < 24) {
+    while (nextBeatTime < now + LOOKAHEAD && guard < 24) {
       scheduleBeat(beatCursor % LOOP_BEATS, nextBeatTime);
       beatCursor++;
       nextBeatTime += BEAT;
@@ -179,45 +185,114 @@ export function createMusic() {
   async function start() {
     on = true;
     if (!buildContext()) return;
+    if (sessionGain) return;
+    if (suspendTimer) {
+      clearTimeout(suspendTimer);
+      suspendTimer = null;
+    }
     try {
       if (ctx.state !== 'running') await ctx.resume();
     } catch (error) {
       return;
     }
-    if (!on || started) return;
-    started = true;
+    if (!on || sessionGain) return;
+    // Each playback gets a fresh output bus. Stopping disconnects it, so old notes
+    // can never come back after resuming and pile up on top of the new loop.
+    sessionGain = ctx.createGain();
+    sessionGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    sessionGain.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.9);
+    sessionGain.connect(master);
     beatCursor = 0;
-    nextBeatTime = ctx.currentTime + 0.12;
-    const now = ctx.currentTime;
-    master.gain.cancelScheduledValues(now);
-    master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), now);
-    master.gain.linearRampToValueAtTime(0.92, now + 1.1);
-    timer = setInterval(scheduler, 70);
+    nextBeatTime = ctx.currentTime + 0.15;
+    timer = setInterval(scheduler, 140);
     scheduler();
   }
 
   function stop() {
     on = false;
-    started = false;
     if (timer) clearInterval(timer);
     timer = null;
-    if (ctx && master) {
+    if (sessionGain) {
+      const bus = sessionGain;
+      sessionGain = null;
       const now = ctx.currentTime;
-      master.gain.cancelScheduledValues(now);
-      master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), now);
-      master.gain.linearRampToValueAtTime(0.0001, now + 0.28);
+      try {
+        bus.gain.cancelScheduledValues(now);
+        bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), now);
+        bus.gain.linearRampToValueAtTime(0.0001, now + 0.22);
+      } catch (error) { /* ignore */ }
       setTimeout(() => {
-        if (!started && ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
-      }, 420);
+        try { bus.disconnect(); } catch (error) { /* already gone */ }
+      }, 300);
+    }
+    if (ctx && !suspendTimer) {
+      suspendTimer = setTimeout(() => {
+        suspendTimer = null;
+        if (!sessionGain && ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
+      }, 1400);
+    }
+  }
+
+  // A little two-toot steam whistle for the train; rides on the current playback bus.
+  function whistle(kind = 'depart') {
+    if (!ctx || !sessionGain || ctx.state !== 'running') return;
+    const bus = sessionGain;
+    const startTime = ctx.currentTime + 0.02;
+    const toot = (at, duration) => {
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, at);
+      env.gain.exponentialRampToValueAtTime(0.055, at + 0.035);
+      env.gain.setValueAtTime(0.055, at + duration * 0.68);
+      env.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1700, at);
+      filter.frequency.exponentialRampToValueAtTime(900, at + duration);
+      env.connect(filter);
+      filter.connect(bus);
+      for (const f of [311.13, 392.0, 466.16]) {
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f * 1.012, at);
+        osc.frequency.linearRampToValueAtTime(f * 0.985, at + duration);
+        const level = ctx.createGain();
+        level.gain.value = 0.34;
+        osc.connect(level);
+        level.connect(env);
+        osc.start(at);
+        osc.stop(at + duration + 0.06);
+      }
+      if (noiseBuffer) {
+        const source = ctx.createBufferSource();
+        source.buffer = noiseBuffer;
+        const nf = ctx.createBiquadFilter();
+        nf.type = 'bandpass';
+        nf.frequency.value = 1200;
+        nf.Q.value = 0.6;
+        const ng = ctx.createGain();
+        ng.gain.value = 0.12;
+        source.connect(nf);
+        nf.connect(ng);
+        ng.connect(env);
+        source.start(at);
+        source.stop(at + Math.min(0.22, duration));
+      }
+    };
+    if (kind === 'arrive') {
+      toot(startTime, 0.8);
+    } else {
+      toot(startTime, 0.26);
+      toot(startTime + 0.34, 0.48);
     }
   }
 
   return {
     get available() { return Boolean(AudioCtx); },
     get on() { return on; },
-    get playing() { return started; },
+    get playing() { return Boolean(sessionGain); },
     start,
     stop,
+    whistle,
     setOn(value) {
       if (value) start();
       else stop();
