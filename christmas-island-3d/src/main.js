@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createWalk, spawn } from './walk.js';
+import { createHoliday } from './holiday.js';
 
 const obstacles = [];
 
@@ -258,9 +259,12 @@ function addCabin(x, z, scale = 1, rotation = 0) {
 }
 
 // Little village tucked into the lower slope.
-addCabin(2.15, 2.7, 0.88, -0.28);
-addCabin(3.55, 1.78, 0.72, 0.45);
-addCabin(1.0, 4.0, 0.68, -0.8);
+const cabins = [
+  { x: 2.15, z: 2.7, scale: 0.88, rotation: -0.28 },
+  { x: 3.55, z: 1.78, scale: 0.72, rotation: 0.45 },
+  { x: 1.0, z: 4.0, scale: 0.68, rotation: -0.8 },
+];
+for (const cabin of cabins) addCabin(cabin.x, cabin.z, cabin.scale, cabin.rotation);
 
 // Lighthouse at the edge: the warm beacon is a tiny promise to sailors.
 const lighthouse = new THREE.Group();
@@ -291,21 +295,6 @@ beacon.position.y = 3.0;
 lighthouse.add(beacon);
 scene.add(lighthouse);
 
-// A sparse grove, seeded so the island is laid out consistently on every visit.
-let seed = 20261224;
-function random() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
-let placed = 0, tries = 0;
-while (placed < 46 && tries < 500) {
-  tries++;
-  const x = (random() * 2 - 1) * 6.45;
-  const z = (random() * 2 - 1) * 6.45;
-  const radial = Math.hypot(x, z) / edgeRadius(Math.atan2(z, x));
-  const nearHouse = [[2.15, 2.7], [3.55, 1.78], [1, 4], [lighthouseX, lighthouseZ]].some(([hx, hz]) => Math.hypot(x - hx, z - hz) < 1.35);
-  if (radial > 0.88 || nearHouse || Math.hypot(x - spawn.x, z - spawn.z) < 1.15 || surfaceHeight(x, z) < 0.12) continue;
-  addTree(x, z, 0.72 + random() * 0.48);
-  placed++;
-}
-
 // A pale path from the village toward the snowline.
 const pathPoints = [
   [2.0, 3.15], [1.25, 2.7], [0.8, 1.8], [0.35, 1.05], [-0.15, 0.2], [-0.65, -0.75], [-1.2, -1.35]
@@ -313,6 +302,36 @@ const pathPoints = [
 const pathCurve = new THREE.CatmullRomCurve3(pathPoints);
 const path = new THREE.Mesh(new THREE.TubeGeometry(pathCurve, 80, 0.075, 6, false), mat('#c5bda9', 1));
 scene.add(path);
+
+// The island's Christmas centerpiece: a giant tree, snowman, reindeer-drawn sleigh,
+// presents, lanterns, candy canes and garlands of warm fairy lights.
+const holiday = createHoliday({
+  scene,
+  surfaceHeight,
+  obstacles,
+  pathCurve,
+  cabins,
+  lighthouse: { x: lighthouseX, z: lighthouseZ, top: 3.88 },
+  materials: { snowMat, woodMat, rockMat },
+});
+
+// A sparse grove, seeded so the island is laid out consistently on every visit.
+let seed = 20261224;
+function random() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+const pathSamples = pathCurve.getPoints(40);
+let placed = 0, tries = 0;
+while (placed < 40 && tries < 1600) {
+  tries++;
+  const x = (random() * 2 - 1) * 6.45;
+  const z = (random() * 2 - 1) * 6.45;
+  const radial = Math.hypot(x, z) / edgeRadius(Math.atan2(z, x));
+  const blocked = [[2.15, 2.7], [3.55, 1.78], [1, 4], [lighthouseX, lighthouseZ]].some(([hx, hz]) => Math.hypot(x - hx, z - hz) < 1.35)
+    || holiday.reserved.some(([hx, hz, hr]) => Math.hypot(x - hx, z - hz) < hr)
+    || pathSamples.some(point => Math.hypot(x - point.x, z - point.z) < 0.72);
+  if (radial > 0.88 || blocked || Math.hypot(x - spawn.x, z - spawn.z) < 1.15 || surfaceHeight(x, z) < 0.12) continue;
+  addTree(x, z, 0.72 + random() * 0.48);
+  placed++;
+}
 
 // Falling snow, with a slight crosswind and natural drift.
 const snowCount = isPhoneLayout() ? 950 : 1750;
@@ -355,6 +374,14 @@ spinButton.addEventListener('click', () => {
   controls.autoRotate = !controls.autoRotate;
   spinButton.classList.toggle('active', controls.autoRotate);
   spinButton.setAttribute('aria-pressed', String(controls.autoRotate));
+});
+const treeLightButton = document.querySelector('#tree-light-toggle');
+let treeLightsOn = true;
+treeLightButton.addEventListener('click', () => {
+  treeLightsOn = !treeLightsOn;
+  holiday.setLights(treeLightsOn);
+  treeLightButton.classList.toggle('active', treeLightsOn);
+  treeLightButton.setAttribute('aria-pressed', String(treeLightsOn));
 });
 const experience = document.querySelector('.experience');
 const walkUI = document.querySelector('.walk-ui');
@@ -422,6 +449,7 @@ function animate() {
     glint.mesh.material.opacity = 0.42 + (Math.sin(t * 1.5 + glint.phase) + 1) * 0.23;
   }
   stars.material.opacity = 0.65 + Math.sin(t * 0.35) * 0.08;
+  holiday.update(t);
   renderer.render(scene, camera);
   requestAnimationFrame(animate);
 }

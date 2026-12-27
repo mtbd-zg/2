@@ -62,7 +62,7 @@ button, a { font: inherit; }
 .control-button:hover, .control-button.active { color: var(--ink); background: rgba(255,255,255,.08); }
 .control-button.active .control-symbol { color: var(--gold); }
 .control-symbol { color: rgba(232,238,249,.7); font-size: 15px; line-height: 1; }
-.control-label { font-size: 9px; letter-spacing: .09em; }
+.control-label { font-size: 9px; letter-spacing: .09em; white-space: nowrap; }
 .bottom-bar { position: absolute; z-index: 2; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: space-between; padding: 23px clamp(22px, 5vw, 76px); color: rgba(224,232,243,.43); font-size: 8px; letter-spacing: .17em; }
 .bottom-center { position: absolute; left: 50%; transform: translateX(-50%); color: rgba(244,217,165,.64); font-family: 'Noto Serif SC', serif; font-size: 9px; letter-spacing: .12em; white-space: nowrap; }
 .credit { letter-spacing: .08em; }
