@@ -9,6 +9,7 @@ export function createWalk({
   distance = () => (innerWidth < 700 ? 2.85 : 3.2),
   inside = null,
   cameraInside = null,
+  canWalkAt = null,
   minCameraDistance = 0.8,
 }) {
   const baseDistance = typeof distance === 'function' ? distance : () => distance;
@@ -23,11 +24,63 @@ export function createWalk({
 
   if (character) character.group.visible = false;
 
+  // Obstacles are static once the world is built, so bucket them into a coarse
+  // spatial grid. Per-frame camera clearance and movement then only touch the
+  // handful of props around the player instead of every tree on the island.
+  const CELL = 2.4;
+  const obstacleGrid = new Map();
+  const cellKey = (ix, iz) => ix + ':' + iz;
+  for (const obstacle of obstacles) {
+    const reach = obstacle.radius + 0.5;
+    const x0 = Math.floor((obstacle.x - reach) / CELL), x1 = Math.floor((obstacle.x + reach) / CELL);
+    const z0 = Math.floor((obstacle.z - reach) / CELL), z1 = Math.floor((obstacle.z + reach) / CELL);
+    for (let ix = x0; ix <= x1; ix++) {
+      for (let iz = z0; iz <= z1; iz++) {
+        const key = cellKey(ix, iz);
+        let bucket = obstacleGrid.get(key);
+        if (!bucket) obstacleGrid.set(key, bucket = []);
+        bucket.push(obstacle);
+      }
+    }
+  }
+  const nearObstacles = [];
+  const seenObstacles = new Set();
+  function gatherNearby(x, z, radius) {
+    nearObstacles.length = 0;
+    seenObstacles.clear();
+    const x0 = Math.floor((x - radius) / CELL), x1 = Math.floor((x + radius) / CELL);
+    const z0 = Math.floor((z - radius) / CELL), z1 = Math.floor((z + radius) / CELL);
+    if ((x1 - x0 + 1) * (z1 - z0 + 1) > 400) {
+      for (const obstacle of obstacles) nearObstacles.push(obstacle);
+      return nearObstacles;
+    }
+    for (let ix = x0; ix <= x1; ix++) {
+      for (let iz = z0; iz <= z1; iz++) {
+        const bucket = obstacleGrid.get(cellKey(ix, iz));
+        if (!bucket) continue;
+        for (const obstacle of bucket) {
+          if (seenObstacles.has(obstacle)) continue;
+          seenObstacles.add(obstacle);
+          nearObstacles.push(obstacle);
+        }
+      }
+    }
+    return nearObstacles;
+  }
+  function blockedByObstacle(nx, nz) {
+    const bucket = obstacleGrid.get(cellKey(Math.floor(nx / CELL), Math.floor(nz / CELL)));
+    if (!bucket) return false;
+    for (const obstacle of bucket) {
+      if (Math.hypot(nx - obstacle.x, nz - obstacle.z) < obstacle.radius + 0.16) return true;
+    }
+    return false;
+  }
+
   function viewDistance() {
     return baseDistance() * zoom;
   }
 
-  function clearCameraDistance(tx, ty, tz, dx, dy, dz, maxDist) {
+  function clearCameraDistance(tx, ty, tz, dx, dy, dz, maxDist, nearby) {
     const steps = 18;
     const step = maxDist / steps;
     for (let i = 1; i <= steps; i++) {
@@ -37,7 +90,7 @@ export function createWalk({
       const pz = tz + dz * distance;
       if (py < terrain(px, pz) + 0.34) return Math.max(minCameraDistance, distance - step);
       if (cameraInside && !cameraInside(px, pz)) return Math.max(minCameraDistance, distance - step);
-      for (const obstacle of obstacles) {
+      for (const obstacle of nearby) {
         if (py > obstacle.top + 0.15) continue;
         if (Math.hypot(px - obstacle.x, pz - obstacle.z) < obstacle.radius + 0.24) {
           return Math.max(minCameraDistance, distance - step);
@@ -57,7 +110,9 @@ export function createWalk({
     const cp = Math.cos(pitch);
     const sp = Math.sin(pitch);
     view.set(-Math.sin(yaw) * cp, sp, -Math.cos(yaw) * cp);
-    const distance = clearCameraDistance(x, targetY, z, -view.x, -view.y, -view.z, viewDistance());
+    const reach = viewDistance() + 0.8;
+    const nearby = gatherNearby(x, z, reach);
+    const distance = clearCameraDistance(x, targetY, z, -view.x, -view.y, -view.z, viewDistance(), nearby);
     camera.position.set(x, targetY, z).addScaledVector(view, -distance);
     const floor = terrain(camera.position.x, camera.position.z) + 0.32;
     if (camera.position.y < floor) camera.position.y = floor;
@@ -158,10 +213,12 @@ export function createWalk({
   function canWalk(nx, nz) {
     if (inside) {
       if (!inside(nx, nz)) return false;
+    } else if (canWalkAt) {
+      if (!canWalkAt(nx, nz)) return false;
     } else if (Math.hypot(nx, nz) > coast(Math.atan2(nz, nx)) - 0.38) {
       return false;
     }
-    return !obstacles.some(o => Math.hypot(nx - o.x, nz - o.z) < o.radius + 0.16);
+    return !blockedByObstacle(nx, nz);
   }
 
   function dampAngle(current, target, lambda, dt) {
