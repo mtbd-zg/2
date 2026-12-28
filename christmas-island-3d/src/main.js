@@ -12,6 +12,8 @@ import { createAnimals } from './animals.js';
 import { createInteriors } from './interiors.js';
 import { createWinterEffects } from './winter-effects.js';
 import { HILL, HUT, CREEK, CREEK_DEPTH, DOORS, polylineDistance } from './phase2-config.js';
+import { createArchipelago } from './archipelago.js';
+import { createArchipelagoLayout, DOCKS } from './archipelago-layout.js';
 
 const obstacles = [];
 
@@ -19,7 +21,7 @@ const container = document.querySelector('#scene');
 const loading = document.querySelector('#loading');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#111d35');
-scene.fog = new THREE.FogExp2('#111d35', 0.0105);
+scene.fog = new THREE.FogExp2('#111d35', 0.0072);
 
 const isPhoneLayout = () => innerWidth < 700;
 // The overview fits the whole expanded island whatever the window shape is: phone,
@@ -27,25 +29,51 @@ const isPhoneLayout = () => innerWidth < 700;
 function overviewConfig() {
   const aspect = innerWidth / innerHeight;
   const phone = isPhoneLayout();
-  const fov = phone ? 56 : aspect < 0.9 ? 52 : 38;
-  const tanHalf = Math.tan(fov * Math.PI / 360);
-  const distance = Math.max(
-    phone ? 26 : 22,
-    (phone ? 11.0 : 11.5) / (tanHalf * aspect),
-    9.6 / tanHalf,
-  );
-  const target = { x: 0, y: 1.3, z: 0.2 };
   const pitch = 0.414;
+  // On a tall phone screen the three islands form a wide band; swinging the
+  // camera round to look along the harbor -> spring axis turns that band into a
+  // triangle that fills the portrait frame much better (and keeps every islet
+  // in view). Landscape and desktop screens keep the classic side-on view.
+  const portrait = aspect < 0.85;
+  let fov, azimuth, distance, target;
+  if (portrait) {
+    fov = phone ? 56 : aspect < 0.9 ? 52 : 38;
+    const tanHalf = Math.tan(fov * Math.PI / 360);
+    azimuth = 102 * Math.PI / 180;
+    target = { x: 3.3, y: 1.2, z: 2.5 };
+    distance = Math.max(
+      phone ? 24 : 22,
+      (aspect < 0.65 ? 17.0 : 18.4) / (tanHalf * aspect),
+      12.6 / tanHalf,
+    );
+  } else {
+    fov = aspect < 0.9 ? 52 : 38;
+    const tanHalf = Math.tan(fov * Math.PI / 360);
+    // On wider screens the open story panel sits on the left; share the frame
+    // so the whole archipelago still shows to its right.
+    let panelFraction = 0;
+    const panel = document.querySelector('.story-panel');
+    if (!phone && panel && panel.classList.contains('is-open')) {
+      const rect = panel.getBoundingClientRect();
+      panelFraction = Math.min(0.45, (rect.right + 18) / innerWidth);
+    }
+    const halfWidthFit = 30.5 / (1 - panelFraction);
+    target = { x: 3.35 - halfWidthFit * panelFraction, y: 1.2, z: 2.5 };
+    azimuth = 0;
+    distance = Math.max(22, halfWidthFit / (tanHalf * aspect), 12.6 / tanHalf);
+  }
+  const horizontal = distance * Math.cos(pitch);
   return {
     fov,
     distance,
+    azimuth,
     minDistance: Math.max(10, distance * 0.42),
     maxDistance: Math.max(38, distance * 1.35),
     target,
     position: {
-      x: target.x,
+      x: target.x + horizontal * Math.sin(azimuth),
       y: target.y + distance * Math.sin(pitch),
-      z: target.z + distance * Math.cos(pitch),
+      z: target.z + horizontal * Math.cos(azimuth),
     },
   };
 }
@@ -57,6 +85,10 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, isPhoneLayout() ? 1.35 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = isPhoneLayout() ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+// The moon's shadow map only needs to keep up with the few moving characters;
+// refreshing it every other frame (every third on phones) halves that draw pass.
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
@@ -210,8 +242,12 @@ scene.add(skirt);
 for (let i = 0; i < 38; i++) {
   const a = i / 38 * Math.PI * 2;
   const r = edgeRadius(a) * 0.975;
+  const px = Math.cos(a) * r, pz = Math.sin(a) * r;
+  // Leave the shoreline clear where the ferry dock and the sea bridge cross the rim.
+  if (px > DOCKS[0].minX - 0.6 && px < DOCKS[0].maxX + 0.6 && pz > DOCKS[0].minZ - 0.8) continue;
+  if (px > 8.9 && px < 11.6 && Math.abs(pz - (-3.35)) < 1.5) continue;
   const pebble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.25 + (i % 3) * 0.08, 0), i % 2 ? rockMat : snowMat);
-  pebble.position.set(Math.cos(a) * r, -0.21, Math.sin(a) * r);
+  pebble.position.set(px, -0.21, pz);
   pebble.scale.set(1.25, 0.68, 0.95);
   pebble.rotation.y = a;
   pebble.castShadow = true;
@@ -424,6 +460,19 @@ const train = createTrain({
   onCue: type => { if (musicOn) music.whistle(type); },
 });
 
+// The archipelago: Harbor Lantern Town to the east, Aurora Hot Spring Island to
+// the south-west, linked by the sea bridge, docks and a round-trip ferry.
+const layout = createArchipelagoLayout(surfaceHeight, edgeRadius);
+const archipelago = createArchipelago({
+  scene,
+  layout,
+  obstacles,
+  pineBatch: pines,
+  isSmallScreen: isPhoneLayout(),
+  materials: { snowMat, woodMat, rockMat },
+  canvas: renderer.domElement,
+});
+
 // A sparse grove, seeded so the island is laid out consistently on every visit.
 let seed = 20261224;
 function random() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
@@ -432,7 +481,7 @@ const pathSamples = [
   ...expansion.pathSamples,
   ...phase2.pathSamples,
 ];
-const reserved = [...holiday.reserved, ...expansion.reserved, ...phase2.reserved, ...train.reserved];
+const reserved = [...holiday.reserved, ...expansion.reserved, ...phase2.reserved, ...train.reserved, ...archipelago.reserved];
 const treeTarget = isPhoneLayout() ? 30 : 44;
 const scatterPoints = [];
 let placed = 0, tries = 0;
@@ -472,13 +521,13 @@ for (const obstacle of obstacles) {
 }
 
 // Falling snow, with a slight crosswind and natural drift. The volume covers the bigger island.
-const snowCount = isPhoneLayout() ? 1000 : 1800;
+const snowCount = isPhoneLayout() ? 1100 : 1900;
 const snowData = new Float32Array(snowCount * 3);
 const snowVelocity = new Float32Array(snowCount);
 for (let i = 0; i < snowCount; i++) {
-  snowData[i * 3] = (Math.random() - 0.5) * 42;
+  snowData[i * 3] = 3 + (Math.random() - 0.5) * 50;
   snowData[i * 3 + 1] = Math.random() * 25 - 1;
-  snowData[i * 3 + 2] = (Math.random() - 0.5) * 38;
+  snowData[i * 3 + 2] = 4 + (Math.random() - 0.5) * 40;
   snowVelocity[i] = 0.65 + Math.random() * 1.3;
 }
 const snowGeometry = new THREE.BufferGeometry();
@@ -505,21 +554,20 @@ const storyPanel = document.querySelector('.story-panel');
 const storyToggle = document.querySelector('#story-toggle');
 const storyAction = document.querySelector('#story-toggle-action');
 const storyContent = document.querySelector('#story-content');
-let storyOpen = innerWidth >= 700;
+let storyOpen = innerWidth >= 900;
 function setStoryOpen(open) {
   storyOpen = open;
   storyPanel.classList.toggle('is-open', open);
   storyContent.hidden = !open;
   storyToggle.setAttribute('aria-expanded', String(open));
   storyAction.textContent = open ? '收起文字' : '展开文字';
+  if (!walking) resetOrbit();
 }
 storyToggle.addEventListener('click', () => setStoryOpen(!storyOpen));
 document.querySelector('.brand').addEventListener('click', event => {
   event.preventDefault();
   if (!storyOpen) setStoryOpen(true);
 });
-setStoryOpen(storyOpen);
-
 const snowButton = document.querySelector('#snow-toggle');
 const spinButton = document.querySelector('#spin-toggle');
 snowButton.addEventListener('click', () => {
@@ -578,12 +626,26 @@ const rideButton = document.querySelector('#ride-toggle');
 const sceneFade = document.querySelector('#scene-fade');
 let walking = false;
 let riding = false;
+let ferryRiding = false;
 let canBoard = false;
+let canBoardFerry = false;
+let nearDockIndex = -1;
 let rideTransition = false;
 let rideToken = 0;
 let inside = null;
 let nearDoor = null;
 let currentDoor = null;
+let currentRegion = 'main';
+let lastRideKey = '';
+setStoryOpen(storyOpen);
+const REGION_LABELS = {
+  main: '小邮差漫游中',
+  harbor: '海港彩灯镇',
+  spring: '极光温泉岛',
+  bridge: '跨海木桥',
+  'main-dock': '渡轮码头',
+  'spring-dock': '极光温泉码头',
+};
 const findDoorAt = (x, z) => DOORS.find(door => Math.hypot(x - door.x, z - door.z) < door.radius) || null;
 const character = createCharacter();
 character.group.visible = false;
@@ -591,12 +653,17 @@ scene.add(character.group);
 const touchControls = matchMedia('(any-pointer: coarse)').matches;
 const walkGuideDefault = touchControls ? '左手摇杆移动 · 右手滑动转视角' : 'WASD 移动 · 拖动看四周';
 if (touchControls) walkGuide.textContent = walkGuideDefault;
-const walk = createWalk({ camera, canvas: renderer.domElement, terrain: surfaceHeight, coast: edgeRadius, obstacles, character, onExit: () => setWalking(false) });
+const walk = createWalk({
+  camera, canvas: renderer.domElement, terrain: layout.terrain, coast: edgeRadius,
+  canWalkAt: layout.canWalk, obstacles, character, onExit: () => setWalking(false),
+});
 const interiors = createInteriors({ camera, canvas: renderer.domElement, character, onExit: () => exitInterior() });
-const winterFx = createWinterEffects({ scene, terrain: surfaceHeight, isIce });
+const winterFx = createWinterEffects({ scene, terrain: layout.terrain, isIce });
 
 function resetOrbit() {
   const overview = overviewConfig();
+  controls.minDistance = overview.minDistance;
+  controls.maxDistance = overview.maxDistance;
   camera.position.set(overview.position.x, overview.position.y, overview.position.z);
   controls.target.set(overview.target.x, overview.target.y, overview.target.z);
   controls.update();
@@ -605,7 +672,7 @@ function resizeCamera() {
   camera.aspect = innerWidth / innerHeight;
   const narrowView = isPhoneLayout() || camera.aspect < 0.8;
   camera.fov = inside ? (narrowView ? 64 : 56)
-    : riding ? (narrowView ? 64 : 58)
+    : (riding || ferryRiding) ? (narrowView ? 64 : 58)
       : walking ? (narrowView ? 68 : 60)
         : overviewConfig().fov;
   camera.updateProjectionMatrix();
@@ -617,9 +684,18 @@ function paintRideButton(loading = false) {
   } else if (riding) {
     rideButton.hidden = false;
     rideButton.textContent = loading ? '下车中…' : '下车';
+  } else if (ferryRiding) {
+    rideButton.hidden = false;
+    rideButton.textContent = loading ? '下船中…' : (archipelago.dockedAt >= 0 ? '下船' : '渡轮航行中…');
   } else if (walking && nearDoor) {
     rideButton.hidden = false;
     rideButton.textContent = loading ? '进入中…' : `推门进入 · ${nearDoor.short}`;
+  } else if (walking && canBoardFerry) {
+    rideButton.hidden = false;
+    rideButton.textContent = loading ? '上船中…' : '登上渡轮';
+  } else if (walking && nearDockIndex >= 0) {
+    rideButton.hidden = false;
+    rideButton.textContent = '等渡轮靠岸…';
   } else if (walking && canBoard) {
     rideButton.hidden = false;
     rideButton.textContent = loading ? '上车中…' : '乘坐小火车';
@@ -697,6 +773,40 @@ function exitInterior() {
     resizeCamera();
   });
 }
+function boardFerry() {
+  if (rideTransition || !walking || nearDockIndex < 0 || nearDockIndex !== archipelago.dockedAt) return;
+  runFade(() => {
+    ferryRiding = true;
+    canBoardFerry = false;
+    nearDockIndex = -1;
+    nearDoor = null;
+    walk.setRiding(true);
+    archipelago.setRiding(true);
+    experience.classList.add('riding');
+    walkModeLabel.textContent = '海上渡轮';
+    walkGuide.textContent = touchControls ? '单指拖动转视角 · 双指缩放' : '拖动画面转视角 · 滚轮缩放';
+    archipelago.snapRideCamera(camera);
+    resizeCamera();
+  });
+}
+function leaveFerry() {
+  const dockIndex = archipelago.dockedAt;
+  if (dockIndex < 0 || rideTransition || !walking) return;
+  runFade(() => {
+    ferryRiding = false;
+    archipelago.setRiding(false);
+    experience.classList.remove('riding');
+    walk.setRiding(false);
+    const dock = DOCKS[dockIndex];
+    walk.teleport(dock.x, dock.z, archipelago.dockExitYaw[dockIndex]);
+    currentRegion = null;
+    nearDockIndex = dockIndex;
+    canBoardFerry = false;
+    lastRideKey = '';
+    walkGuide.textContent = walkGuideDefault;
+    resizeCamera();
+  });
+}
 function leaveTrain() {
   runFade(() => {
     riding = false;
@@ -711,8 +821,12 @@ function leaveTrain() {
 }
 function clearRiding() {
   riding = false;
+  ferryRiding = false;
   canBoard = false;
+  canBoardFerry = false;
+  nearDockIndex = -1;
   train.setRiding(false);
+  archipelago.setRiding(false);
   if (walk) walk.setRiding(false);
   experience.classList.remove('riding');
   walkModeLabel.textContent = '小邮差漫游中';
@@ -720,6 +834,14 @@ function clearRiding() {
 }
 function setWalking(value) {
   walking = value;
+  if (value) {
+    currentRegion = 'main';
+    lastRideKey = '';
+    nearDockIndex = -1;
+    canBoardFerry = false;
+    walkModeLabel.textContent = '小邮差漫游中';
+    walkGuide.textContent = walkGuideDefault;
+  }
   if (!value) {
     cancelRideTransition();
     if (inside) {
@@ -747,7 +869,10 @@ rideButton.addEventListener('click', () => {
   if (rideTransition || !walking) return;
   if (inside) exitInterior();
   else if (riding) leaveTrain();
+  else if (ferryRiding) { if (archipelago.dockedAt >= 0) leaveFerry(); }
   else if (nearDoor) enterInterior(nearDoor);
+  else if (canBoardFerry) boardFerry();
+  else if (nearDockIndex >= 0) { /* ferry is still on its way */ }
   else if (canBoard) boardTrain();
 });
 document.querySelector('#reset-view').addEventListener('click', () => {
@@ -760,6 +885,8 @@ document.querySelector('#reset-view').addEventListener('click', () => {
 resizeCamera();
 
 let lastPhoneLayout = isPhoneLayout();
+let waterTick = 0;
+let shadowTick = 0;
 const clock = new THREE.Clock();
 function frame(dt, t) {
   if (inside) {
@@ -768,35 +895,59 @@ function frame(dt, t) {
     return;
   }
   expansion.update(t);
+  archipelago.update(dt, t);
   animals.update(t);
   train.update(dt, t);
   if (walking) {
     if (riding) {
       train.updateRideCamera(camera, dt);
+    } else if (ferryRiding) {
+      archipelago.updateRideCamera(camera, dt);
+      const ferryKey = `ferry|${archipelago.dockedAt}`;
+      if (ferryKey !== lastRideKey) {
+        lastRideKey = ferryKey;
+        if (!rideTransition) paintRideButton(false);
+      }
     } else {
       walk.update(dt);
       const px = character.group.position.x;
       const pz = character.group.position.z;
+      const region = layout.region(px, pz);
+      if (region !== currentRegion) {
+        currentRegion = region;
+        walkModeLabel.textContent = REGION_LABELS[region] || '小邮差漫游中';
+      }
       const door = findDoorAt(px, pz);
       const s = train.station;
       const nextCanBoard = Math.hypot(px - s.ground.x, pz - s.ground.z) < s.boardRadius;
-      if ((door ? door.id : null) !== (nearDoor ? nearDoor.id : null) || nextCanBoard !== canBoard) {
+      const nextDock = layout.nearDock(px, pz);
+      const nextFerry = nextDock >= 0 && nextDock === archipelago.dockedAt;
+      const rideKey = `${door ? door.id : ''}|${nextCanBoard}|${nextDock}|${archipelago.dockedAt}`;
+      if (rideKey !== lastRideKey) {
+        lastRideKey = rideKey;
         nearDoor = door;
         canBoard = nextCanBoard;
+        nearDockIndex = nextDock;
+        canBoardFerry = nextFerry;
         if (!rideTransition) paintRideButton(false);
       }
     }
   } else {
     controls.update(dt);
   }
-  winterFx.update(dt, character, walking && !riding);
-  const p = waterGeometry.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = waterBase[i * 3];
-    const z = waterBase[i * 3 + 2];
-    p.array[i * 3 + 1] = Math.sin(x * 0.16 + t * 0.75) * 0.045 + Math.cos(z * 0.19 - t * 0.56) * 0.035;
+  winterFx.update(dt, character, walking && !riding && !ferryRiding);
+  // Phones get the water at half rate; it still reads as a slow swell and saves
+  // a few thousand vertex uploads every second while roaming the islets.
+  waterTick++;
+  if (!isPhoneLayout() || (waterTick & 1) === 0) {
+    const p = waterGeometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = waterBase[i * 3];
+      const z = waterBase[i * 3 + 2];
+      p.array[i * 3 + 1] = Math.sin(x * 0.16 + t * 0.75) * 0.045 + Math.cos(z * 0.19 - t * 0.56) * 0.035;
+    }
+    p.needsUpdate = true;
   }
-  p.needsUpdate = true;
   const sp = snowGeometry.attributes.position;
   for (let i = 0; i < snowCount; i++) {
     const j = i * 3;
@@ -805,8 +956,8 @@ function frame(dt, t) {
     sp.array[j + 2] += Math.cos(t * 0.36 + i * 0.1) * 0.12 * dt;
     if (sp.array[j + 1] < -1.6) {
       sp.array[j + 1] = 22 + Math.random() * 3;
-      sp.array[j] = (Math.random() - 0.5) * 42;
-      sp.array[j + 2] = (Math.random() - 0.5) * 38;
+      sp.array[j] = 3 + (Math.random() - 0.5) * 50;
+      sp.array[j + 2] = 4 + (Math.random() - 0.5) * 40;
     }
   }
   sp.needsUpdate = true;
@@ -817,6 +968,8 @@ function frame(dt, t) {
   stars.material.opacity = 0.65 + Math.sin(t * 0.35) * 0.08;
   holiday.update(t);
   phase2.update(t);
+  shadowTick++;
+  if (shadowTick % (isPhoneLayout() ? 3 : 2) === 0) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
 }
 function animate() {
