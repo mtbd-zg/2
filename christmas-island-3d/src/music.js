@@ -278,7 +278,29 @@ export function createMusic() {
         source.stop(at + Math.min(0.22, duration));
       }
     };
-    if (kind === 'arrive') {
+    if (kind === 'santa') {
+      // Sleigh-bell jingle for Santa's night flight: three bright high bells.
+      const bell = (at, freq, dur) => {
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0001, at);
+        env.gain.exponentialRampToValueAtTime(0.05, at + 0.012);
+        env.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.value = freq;
+        const level = ctx.createGain();
+        level.gain.value = 0.8;
+        osc.connect(level);
+        level.connect(env);
+        env.connect(bus);
+        osc.start(at);
+        osc.stop(at + dur + 0.05);
+      };
+      bell(startTime, 2093.0, 0.5);
+      bell(startTime + 0.12, 2637.0, 0.42);
+      bell(startTime + 0.26, 3135.96, 0.9);
+      bell(startTime + 0.5, 2637.0, 0.4);
+    } else if (kind === 'arrive') {
       toot(startTime, 0.8);
     } else {
       toot(startTime, 0.26);
