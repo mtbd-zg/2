@@ -13,7 +13,10 @@ import { createInteriors } from './interiors.js';
 import { createWinterEffects } from './winter-effects.js';
 import { HILL, HUT, CREEK, CREEK_DEPTH, DOORS, polylineDistance } from './phase2-config.js';
 import { createArchipelago } from './archipelago.js';
-import { createArchipelagoLayout, DOCKS } from './archipelago-layout.js';
+import { createArchipelagoLayout, DOCKS, POOLS, poolRadius } from './archipelago-layout.js';
+import { createAchievements } from './achievements.js';
+import { createSantaNight } from './santa-night.js';
+import { createSnowmanBuild, SNOW_SPOT } from './snowman-build.js';
 
 const obstacles = [];
 
@@ -473,6 +476,18 @@ const archipelago = createArchipelago({
   canvas: renderer.domElement,
 });
 
+// Winter keepsakes: a tiny localStorage log of the little things done on the
+// island (train, hot spring, Santa's flight, a snowman). Nothing leaves the browser.
+const achievements = createAchievements();
+
+// A loose pile of snow by the village path where the messenger can build a snowman.
+const snowmanBuild = createSnowmanBuild({
+  scene,
+  terrain: layout.terrain,
+  obstacles,
+  achievements,
+});
+
 // A sparse grove, seeded so the island is laid out consistently on every visit.
 let seed = 20261224;
 function random() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
@@ -481,7 +496,7 @@ const pathSamples = [
   ...expansion.pathSamples,
   ...phase2.pathSamples,
 ];
-const reserved = [...holiday.reserved, ...expansion.reserved, ...phase2.reserved, ...train.reserved, ...archipelago.reserved];
+const reserved = [...holiday.reserved, ...expansion.reserved, ...phase2.reserved, ...train.reserved, ...archipelago.reserved, ...snowmanBuild.reserved];
 const treeTarget = isPhoneLayout() ? 30 : 44;
 const scatterPoints = [];
 let placed = 0, tries = 0;
@@ -617,6 +632,18 @@ musicButton.addEventListener('click', () => {
   paintMusicButton();
 });
 
+// Every so often a sleigh slips across the night sky, dragging stardust and a
+// little sleigh-bell tinkle behind it.
+const santaNight = createSantaNight({
+  scene,
+  terrain: layout.terrain,
+  isSmallScreen: isPhoneLayout(),
+  onSighting: () => {
+    achievements.unlock('santa');
+    if (musicOn) music.whistle('santa');
+  },
+});
+
 const experience = document.querySelector('.experience');
 const walkUI = document.querySelector('.walk-ui');
 const walkButton = document.querySelector('#walk-toggle');
@@ -630,6 +657,7 @@ let ferryRiding = false;
 let canBoard = false;
 let canBoardFerry = false;
 let nearDockIndex = -1;
+let nearSnow = false;
 let rideTransition = false;
 let rideToken = 0;
 let inside = null;
@@ -690,6 +718,9 @@ function paintRideButton(loading = false) {
   } else if (walking && nearDoor) {
     rideButton.hidden = false;
     rideButton.textContent = loading ? '进入中…' : `推门进入 · ${nearDoor.short}`;
+  } else if (walking && nearSnow) {
+    rideButton.hidden = false;
+    rideButton.textContent = loading ? '滚雪球中…' : '滚雪球堆雪人';
   } else if (walking && canBoardFerry) {
     rideButton.hidden = false;
     rideButton.textContent = loading ? '上船中…' : '登上渡轮';
@@ -732,6 +763,7 @@ function boardTrain() {
   runFade(() => {
     riding = true;
     canBoard = false;
+    achievements.unlock('train');
     train.setRiding(true);
     walk.setRiding(true);
     experience.classList.add('riding');
@@ -838,6 +870,7 @@ function setWalking(value) {
     currentRegion = 'main';
     lastRideKey = '';
     nearDockIndex = -1;
+    nearSnow = false;
     canBoardFerry = false;
     walkModeLabel.textContent = '小邮差漫游中';
     walkGuide.textContent = walkGuideDefault;
@@ -871,6 +904,11 @@ rideButton.addEventListener('click', () => {
   else if (riding) leaveTrain();
   else if (ferryRiding) { if (archipelago.dockedAt >= 0) leaveFerry(); }
   else if (nearDoor) enterInterior(nearDoor);
+  else if (nearSnow) {
+    snowmanBuild.start();
+    nearSnow = false;
+    paintRideButton();
+  }
   else if (canBoardFerry) boardFerry();
   else if (nearDockIndex >= 0) { /* ferry is still on its way */ }
   else if (canBoard) boardTrain();
@@ -898,6 +936,8 @@ function frame(dt, t) {
   archipelago.update(dt, t);
   animals.update(t);
   train.update(dt, t);
+  santaNight.update(dt, t);
+  snowmanBuild.update(dt, t);
   if (walking) {
     if (riding) {
       train.updateRideCamera(camera, dt);
@@ -922,13 +962,20 @@ function frame(dt, t) {
       const nextCanBoard = Math.hypot(px - s.ground.x, pz - s.ground.z) < s.boardRadius;
       const nextDock = layout.nearDock(px, pz);
       const nextFerry = nextDock >= 0 && nextDock === archipelago.dockedAt;
-      const rideKey = `${door ? door.id : ''}|${nextCanBoard}|${nextDock}|${archipelago.dockedAt}`;
+      const nextSnow = !snowmanBuild.done && !snowmanBuild.building
+        && Math.hypot(px - SNOW_SPOT.x, pz - SNOW_SPOT.z) < 1.4;
+      // You cannot step into the water, so standing right at the rim counts as soaking.
+      if (region === 'spring' && POOLS.some(p => poolRadius(p, px, pz) < 1.2)) {
+        achievements.unlock('spring');
+      }
+      const rideKey = `${door ? door.id : ''}|${nextCanBoard}|${nextDock}|${archipelago.dockedAt}|${nextSnow}`;
       if (rideKey !== lastRideKey) {
         lastRideKey = rideKey;
         nearDoor = door;
         canBoard = nextCanBoard;
         nearDockIndex = nextDock;
         canBoardFerry = nextFerry;
+        nearSnow = nextSnow;
         if (!rideTransition) paintRideButton(false);
       }
     }
